@@ -6,10 +6,10 @@ Muestra en un mapa las 280 colonias de la ciudad, estima qué tan expuesta está
 
 ## Cómo correrlo
 
-1. Copia `js/config.example.js` como `js/config.js` y pon tu clave de OpenWeatherMap.
+1. La clave de OpenWeatherMap está en `js/config.js`. Para usar otra, cámbiala ahí.
 2. Abre `index.html` en el navegador. No necesita servidor ni instalación.
 
-Sin clave, el mapa funciona igual con una temperatura fija de 40 °C.
+Si la clave falla, el mapa funciona igual con una temperatura fija de 40 °C.
 
 Para abrir directo en el escenario de verano, agrega `?verano` a la dirección (por ejemplo `index.html?verano`).
 
@@ -50,6 +50,6 @@ Para abrir directo en el escenario de verano, agrega `?verano` a la dirección (
 index.html                 página
 css/style.css              estilos
 js/app.js                  mapa, cálculos y diagnóstico
-js/config.example.js       plantilla de la clave de la API
+js/config.js               clave de OpenWeatherMap
 data/colonias_hermosillo.js  colonias en GeoJSON
 ```
