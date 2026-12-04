@@ -1,6 +1,8 @@
 # Hermosillo Verde
 
-Simulador de reforestación urbana para Hermosillo. Muestra en un mapa las 280 colonias de la ciudad, estima qué tan expuesta está cada una al calor y sugiere cuántos árboles nativos plantar y de qué especies.
+Simulador de reforestación urbana para Hermosillo. **Demo en línea:** https://jesusantonioaguilardev.github.io/hermosillo-verde-ai/ (con `?verano` abre en el escenario de julio).
+
+Muestra en un mapa las 280 colonias de la ciudad, estima qué tan expuesta está cada una al calor y sugiere cuántos árboles nativos plantar y de qué especies.
 
 ## Cómo correrlo
 
@@ -35,7 +37,7 @@ Para abrir directo en el escenario de verano, agrega `?verano` a la dirección (
 |---|---|
 | Colonias, población, viviendas y densidad | Censo 2020 de INEGI, agregado por AGEB (`data/colonias_hermosillo.js`) |
 | Temperatura del día | OpenWeatherMap (temperatura del aire, se actualiza cada 10 minutos) |
-| Mapa base | OpenStreetMap y CARTO |
+| Mapa base | OpenStreetMap |
 
 - **Temperatura por colonia** = temperatura del día + ajuste por densidad (de −1 a +3.5 °C). Es una estimación, no una medición por colonia.
 - **Severidad:** crítica arriba de 44 °C, alta de 41 a 44 °C y moderada debajo de 41 °C.
