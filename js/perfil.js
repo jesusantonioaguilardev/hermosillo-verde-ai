@@ -82,6 +82,7 @@
             el('h3', {}, 'Equipo'),
             equipo,
             limpieza,
+            yo.rol === 'coordinador' && boton('Ver bitácora de cambios', verBitacora),
             el('h3', {}, 'Tus datos'),
             el('div', { class: 'fila' }, boton('Descargar mis datos', descargarDatos), boton('Borrar mi cuenta', verBorrarCuenta, 'peligro')),
             boton('Cerrar sesión', P.salir, 'enlace')
@@ -181,6 +182,44 @@
             });
         }, 'peligro');
         return el('div', { class: 'miembro' }, imagen, datos, rol, quitar);
+    }
+
+    // ---------- Bitácora ----------
+
+    const CAMPOS = {
+        nombre: 'nombre', lat: 'ubicación', lng: 'ubicación', colonia: 'colonia', fecha: 'fecha', comite: 'comité', mezquite: 'mezquites',
+        palo_verde: 'palos verdes', palo_fierro: 'palos fierro', torote: 'torotes', cajete: 'cajete', acolchado: 'acolchado', goteo: 'goteo',
+        en_muestra: 'muestra', vivos: 'árboles vivos'
+    };
+
+    function describir({ accion, tabla, sitio, persona, cambios }) {
+        const alguien = persona || 'una persona que ya no está';
+        if (tabla === 'miembros') {
+            if (accion === 'insert') return `Dio de alta a ${alguien}`;
+            if (accion === 'delete') return 'Quitó a una persona del comité';
+            return `Cambió el rol de ${alguien} a ${ROLES[cambios.rol[1]]}`;
+        }
+        if (tabla === 'reportes') return `${accion === 'delete' ? 'Borró' : 'Publicó'} un reporte de ${sitio}`;
+        const cosa = tabla === 'conteos' ? `un conteo de ${sitio}` : sitio;
+        if (accion === 'insert') return `Registró ${cosa}`;
+        if (accion === 'delete') return `Borró ${cosa}`;
+        const texto = valor => valor === true ? 'sí' : valor === false ? 'no' : valor ?? 'vacío';
+        const detalles = Object.entries(cambios).filter(([campo]) => campo !== 'lng').map(([campo, [antes, despues]]) =>
+            campo === 'lat' ? 'ubicación' : `${CAMPOS[campo] || campo}: ${texto(antes)} → ${texto(despues)}`);
+        return `Corrigió ${cosa} (${detalles.join(', ') || 'ubicación'})`;
+    }
+
+    async function verBitacora() {
+        const lista = el('div', {}, el('p', { class: 'nota' }, 'Cargando...'));
+        const vista = P.pintarCuenta(boton('← Mi perfil', () => P.verPerfil(), 'enlace'), el('h2', {}, 'Bitácora de cambios'),
+            el('p', { class: 'nota' }, 'Los últimos 100 cambios. Solo la ve la coordinación y nadie puede editarla desde la página.'), lista);
+        const { data, error } = await P.db.rpc('ver_bitacora');
+        if (!P.sigueEn(vista)) return;
+        if (error) return lista.replaceChildren(aviso('No se pudo cargar la bitácora.', 'error'));
+        if (!data.length) return lista.replaceChildren(el('p', { class: 'nota' }, 'Todavía no hay cambios anotados.'));
+        lista.replaceChildren(...data.map(b => el('div', { class: 'reporte' },
+            el('strong', {}, describir(b)),
+            el('p', { class: 'nota' }, `${b.autor || 'Cuenta que ya no está, o cambio hecho desde Supabase'} · ${new Date(b.momento).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Hermosillo' })}`))));
     }
 
     // ---------- Datos propios ----------

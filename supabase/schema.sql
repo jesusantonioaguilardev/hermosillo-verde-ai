@@ -66,6 +66,19 @@ create table if not exists public.reportes (
 
 create index if not exists reportes_sitio_idx on public.reportes (sitio_id, creado_en desc);
 
+-- Quién hizo qué. Vive en el esquema privado: la API no la expone y solo los triggers escriben en ella.
+create table if not exists privado.bitacora (
+    id bigint generated always as identity primary key,
+    momento timestamptz not null default now(),
+    autor uuid references auth.users (id) on delete set null,
+    accion text not null,
+    tabla text not null,
+    registro uuid not null,
+    sitio text,
+    cambios jsonb
+);
+revoke all on privado.bitacora from public, anon, authenticated;
+
 -- ---------- Funciones ----------
 
 create or replace function privado.es_miembro() returns boolean
@@ -225,6 +238,61 @@ begin
     return new;
 end $$;
 
+create or replace function privado.anotar() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+    fila jsonb := case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end;
+    previa jsonb := case when tg_op = 'UPDATE' then to_jsonb(old) end;
+    diferencias jsonb;
+    nombre_sitio text;
+begin
+    if tg_op = 'UPDATE' then
+        -- De los reportes no se copia el comentario; de los perfiles, solo el rol.
+        select jsonb_object_agg(n.key, jsonb_build_array(previa -> n.key, n.value)) into diferencias
+        from jsonb_each(fila) n
+        where n.value is distinct from previa -> n.key
+          and n.key not in ('creado_por', 'arboles')
+          and (tg_table_name <> 'miembros' or n.key = 'rol')
+          and (tg_table_name <> 'reportes' or n.key = 'revisado');
+        if diferencias is null then return null; end if;
+    end if;
+
+    if tg_table_name = 'sitios' then
+        nombre_sitio := fila ->> 'nombre';
+    elsif tg_table_name in ('conteos', 'reportes') then
+        select nombre into nombre_sitio from public.sitios where id = (fila ->> 'sitio_id')::uuid;
+        -- Si el sitio ya no existe, se borró en cascada y eso ya quedó anotado.
+        if nombre_sitio is null then return null; end if;
+    end if;
+
+    insert into privado.bitacora (autor, accion, tabla, registro, sitio, cambios)
+    values (
+        (select id from auth.users where id = auth.uid()), lower(tg_op), tg_table_name,
+        coalesce(fila ->> 'id', fila ->> 'usuario_id')::uuid, nombre_sitio, diferencias
+    );
+    return null;
+end $$;
+
+create or replace function public.ver_bitacora() returns table (momento timestamptz, autor text, accion text, tabla text, sitio text, persona text, cambios jsonb)
+language sql stable security definer set search_path = '' as $$
+    select b.momento, a.nombre, b.accion, b.tabla, b.sitio, p.nombre, b.cambios
+    from privado.bitacora b
+    left join public.miembros a on a.usuario_id = b.autor
+    left join public.miembros p on b.tabla = 'miembros' and p.usuario_id = b.registro
+    where privado.es_coordinador()
+    order by b.id desc limit 100;
+$$;
+
+drop trigger if exists anotar on public.sitios;
+create trigger anotar after insert or update or delete on public.sitios for each row execute function privado.anotar();
+drop trigger if exists anotar on public.conteos;
+create trigger anotar after insert or update or delete on public.conteos for each row execute function privado.anotar();
+-- Los reportes nuevos son de visitantes y ya tienen su fecha; se anota lo que decide el comité.
+drop trigger if exists anotar on public.reportes;
+create trigger anotar after update or delete on public.reportes for each row execute function privado.anotar();
+drop trigger if exists anotar on public.miembros;
+create trigger anotar after insert or update or delete on public.miembros for each row execute function privado.anotar();
+
 drop trigger if exists validar_sitio on public.sitios;
 create trigger validar_sitio before insert or update on public.sitios
     for each row execute function privado.validar_sitio();
@@ -253,6 +321,8 @@ grant execute on function privado.fotos_de_perfil() to authenticated;
 grant execute on function privado.fotos_recientes(text) to anon, authenticated;
 revoke all on function public.fotos_sin_uso() from public, anon;
 grant execute on function public.fotos_sin_uso() to authenticated;
+revoke all on function public.ver_bitacora() from public, anon;
+grant execute on function public.ver_bitacora() to authenticated;
 revoke all on function public.cambiar_rol(uuid, text), public.quitar_miembro(uuid),
     public.mis_datos(), public.borrar_mi_cuenta() from public, anon;
 grant execute on function public.cambiar_rol(uuid, text), public.quitar_miembro(uuid),
