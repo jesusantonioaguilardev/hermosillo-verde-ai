@@ -1,5 +1,6 @@
-// Fase 2: sitios de plantación, conteos de árboles vivos y reportes vecinales.
-// Usa de app.js: mapa, mostrarPestana. Los permisos viven en supabase/schema.sql.
+// Sitios de plantación, conteos de árboles vivos y reportes vecinales.
+// Usa de app.js: mapa, mostrarPestana. Comparte window.Panel con perfil.js.
+// Los permisos viven en supabase/schema.sql.
 (function () {
     const ESPECIES = {
         mezquite: 'Mezquite',
@@ -49,10 +50,24 @@
             return;
         }
 
+        // Los enlaces de los correos traen su tipo en la dirección; createClient la limpia al leerla.
+        const enlace = new URLSearchParams(window.location.hash.slice(1));
         db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
         const { data } = await db.auth.getSession();
         await cargarMiembro(data.session);
         await cargarSitios();
+
+        if (enlace.has('error')) {
+            history.replaceState(null, '', window.location.pathname + window.location.search);
+            verLista('El enlace ya venció o ya se usó. Pide uno nuevo a quien coordina.', 'error');
+            mostrarPestana('sitios');
+            return;
+        }
+        if (usuario && ['invite', 'recovery'].includes(enlace.get('type'))) {
+            Panel.verCrearClave();
+            mostrarPestana('sitios');
+            return;
+        }
         verLista();
 
         const idReporte = new URLSearchParams(window.location.search).get('reportar');
@@ -66,7 +81,7 @@
         usuario = sesion ? sesion.user : null;
         miembro = null;
         if (!usuario) return;
-        const { data } = await db.from('miembros').select('nombre, rol').eq('usuario_id', usuario.id).maybeSingle();
+        const { data } = await db.from('miembros').select('*').eq('usuario_id', usuario.id).maybeSingle();
         miembro = data;
     }
 
@@ -188,7 +203,7 @@
 
     // ---------- Lista ----------
 
-    function verLista(mensaje) {
+    function verLista(mensaje, tipo = 'ok') {
         terminarUbicacion();
         const plantados = sitios.reduce((suma, s) => suma + s.arboles, 0);
         const contados = sitios.filter(s => s.en_muestra && s.conteos.length);
@@ -197,7 +212,7 @@
 
         pintar(
             encabezado(),
-            mensaje && aviso(mensaje, 'ok'),
+            mensaje && aviso(mensaje, tipo),
             usuario && !miembro && aviso('Tu cuenta todavía no está dada de alta en un comité. Pídele a quien coordina que te agregue.'),
             errorCarga && aviso('No se pudieron cargar los sitios. Revisa tu conexión y recarga la página.', 'error'),
             el('div', { class: 'resumen' },
@@ -210,7 +225,9 @@
             !sitios.length && !errorCarga && el('p', { class: 'nota' }, 'Todavía no hay jornadas registradas.'),
             el('div', {}, ...sitios.map(filaSitio)),
             usuario
-                ? boton('Cerrar sesión', salir, 'enlace')
+                ? el('div', { class: 'fila' },
+                    miembro && boton('Mi perfil', () => Panel.verPerfil(), 'enlace'),
+                    boton('Cerrar sesión', salir, 'enlace'))
                 : boton('Entrar como comité', verAcceso, 'enlace')
         );
     }
@@ -274,7 +291,7 @@
             campo('Nombre del sitio', { name: 'nombre', required: true, minlength: 3, maxlength: 80, placeholder: 'Parque, camellón o escuela' }),
             el('div', { class: 'dos' },
                 campo('Fecha de la jornada', { name: 'fecha', type: 'date', required: true, max: hoy(), min: '2020-01-01', value: hoy() }),
-                campo('Comité responsable', { name: 'comite', required: true, minlength: 3, maxlength: 80 })),
+                campo('Comité responsable', { name: 'comite', required: true, minlength: 3, maxlength: 80, value: miembro.comite || '' })),
             temporada,
             el('h3', {}, 'Árboles plantados'),
             el('div', { class: 'dos' }, ...Object.entries(ESPECIES).map(([clave, nombre]) =>
@@ -601,17 +618,33 @@
     }
 
     // Reduce la foto y, al volver a dibujarla, le quita los metadatos (incluida la ubicación).
-    async function reducirFoto(archivo) {
+    async function reducirFoto(archivo, { lado = 1280, cuadrada = false } = {}) {
         const imagen = await createImageBitmap(archivo);
-        const escala = Math.min(1, 1280 / Math.max(imagen.width, imagen.height));
+        const corto = Math.min(imagen.width, imagen.height);
+        const ancho = cuadrada ? corto : imagen.width;
+        const alto = cuadrada ? corto : imagen.height;
+        const escala = Math.min(1, lado / Math.max(ancho, alto));
         const lienzo = document.createElement('canvas');
-        lienzo.width = Math.round(imagen.width * escala);
-        lienzo.height = Math.round(imagen.height * escala);
-        lienzo.getContext('2d').drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+        lienzo.width = Math.round(ancho * escala);
+        lienzo.height = Math.round(alto * escala);
+        lienzo.getContext('2d').drawImage(imagen, (imagen.width - ancho) / 2, (imagen.height - alto) / 2, ancho, alto,
+            0, 0, lienzo.width, lienzo.height);
         for (const calidad of [0.8, 0.6, 0.4]) {
             const foto = await new Promise(resolver => lienzo.toBlob(resolver, 'image/jpeg', calidad));
             if (foto && foto.size <= FOTO_MAX_BYTES) return foto;
         }
         throw new Error('Foto demasiado grande');
     }
+
+    window.Panel = {
+        el, boton, aviso, campo, pintar, conEspera, mensajeError, reducirFoto, verLista, salir,
+        get db() { return db; },
+        get usuario() { return usuario; },
+        get miembro() { return miembro; },
+        async recargarMiembro() {
+            const { data } = await db.auth.getSession();
+            await cargarMiembro(data.session);
+        },
+        sigueEn: numero => vista === numero
+    };
 })();

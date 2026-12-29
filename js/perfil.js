@@ -1,0 +1,204 @@
+// Perfil del comité: contraseña inicial, datos propios, foto y equipo.
+// Usa window.Panel de sitios.js. Los permisos viven en supabase/schema.sql.
+(function () {
+    const P = window.Panel;
+    const { el, boton, aviso, campo } = P;
+    const CLAVE_MINIMA = 10;
+    const ROLES = { comite: 'Comité', coordinador: 'Coordinación' };
+
+    // ---------- Contraseña inicial ----------
+
+    P.verCrearClave = function () {
+        const estado = el('div');
+        const enviar = el('button', { type: 'submit', class: 'btn primario' }, 'Guardar contraseña');
+        const form = el('form', { onsubmit: evento => {
+            evento.preventDefault();
+            if (form.clave.value !== form.repetir.value) {
+                return estado.replaceChildren(aviso('Las contraseñas no coinciden.', 'error'));
+            }
+            P.conEspera(enviar, async () => {
+                const { error } = await P.db.auth.updateUser({ password: form.clave.value });
+                if (error) return estado.replaceChildren(aviso(errorClave(error), 'error'));
+                if (P.miembro) P.verPerfil('Contraseña guardada. Revisa tu perfil.');
+                else P.verLista('Contraseña guardada.');
+            });
+        } },
+            el('input', { type: 'email', class: 'hidden', autocomplete: 'username', value: P.usuario.email, readonly: '' }),
+            campo(`Contraseña (mínimo ${CLAVE_MINIMA} caracteres)`, { name: 'clave', type: 'password', required: true, minlength: CLAVE_MINIMA, autocomplete: 'new-password' }),
+            campo('Repite la contraseña', { name: 'repetir', type: 'password', required: true, autocomplete: 'new-password' }),
+            estado, enviar);
+
+        P.pintar(el('h2', {}, 'Crea tu contraseña'),
+            el('p', { class: 'nota' }, `Cuenta: ${P.usuario.email}. Usa una que no tengas en otro sitio.`), form);
+    };
+
+    function errorClave(error) {
+        if (error.code === 'weak_password') return 'Esa contraseña es muy débil. Prueba con una más larga.';
+        if (error.code === 'same_password') return 'Escribe una contraseña distinta a la anterior.';
+        return P.mensajeError(error);
+    }
+
+    // ---------- Perfil ----------
+
+    P.verPerfil = async function (mensaje) {
+        await P.recargarMiembro();
+        const yo = P.miembro;
+        if (!yo) return P.verLista('Tu cuenta ya no está dada de alta en un comité.', 'error');
+
+        const estado = el('div');
+        const avatarPropio = avatar(yo, 'grande');
+        const equipo = el('div', {}, el('p', { class: 'nota' }, 'Cargando...'));
+        const guardar = el('button', { type: 'submit', class: 'btn primario' }, 'Guardar cambios');
+        const form = el('form', { onsubmit: evento => {
+            evento.preventDefault();
+            P.conEspera(guardar, async () => {
+                const { error } = await P.db.from('miembros')
+                    .update({ nombre: form.nombre.value.trim(), comite: form.comite.value.trim() || null })
+                    .eq('usuario_id', yo.usuario_id);
+                if (error) return estado.replaceChildren(aviso(P.mensajeError(error), 'error'));
+                P.verPerfil('Cambios guardados.');
+            });
+        } },
+            campo('Nombre', { name: 'nombre', required: true, maxlength: 80, autocomplete: 'name', value: yo.nombre }),
+            campo('Comité', { name: 'comite', minlength: 3, maxlength: 80, value: yo.comite || '' }),
+            estado, guardar);
+
+        const archivo = el('input', { type: 'file', accept: 'image/*', class: 'hidden', onchange: () => {
+            if (archivo.files[0]) P.conEspera(cambiar, () => cambiarFoto(yo, archivo.files[0]));
+        } });
+        const cambiar = boton(yo.foto_path ? 'Cambiar foto' : 'Agregar foto', () => archivo.click());
+        const quitar = yo.foto_path && boton('Quitar foto', () => P.conEspera(quitar, () => cambiarFoto(yo, null)));
+
+        const vista = P.pintar(
+            boton('← Todos los sitios', () => P.verLista(), 'enlace'),
+            el('h2', {}, 'Mi perfil'),
+            mensaje && aviso(mensaje, 'ok'),
+            el('div', { class: 'perfil-foto' }, avatarPropio, el('div', {}, archivo, cambiar, quitar || null)),
+            el('p', { class: 'nota' }, `${P.usuario.email} · ${ROLES[yo.rol]}`),
+            el('p', { class: 'nota' }, 'Tu nombre, comité y foto solo los ve el comité. Tu correo solo lo ves tú.'),
+            form,
+            el('h3', {}, 'Equipo'),
+            equipo,
+            el('h3', {}, 'Tus datos'),
+            el('div', { class: 'fila' }, boton('Descargar mis datos', descargarDatos), boton('Borrar mi cuenta', verBorrarCuenta, 'peligro')),
+            boton('Cerrar sesión', P.salir, 'enlace')
+        );
+
+        const { data, error } = await P.db.from('miembros').select('*').order('nombre');
+        if (!P.sigueEn(vista)) return;
+        if (error) return equipo.replaceChildren(aviso('No se pudo cargar el equipo.', 'error'));
+
+        const fotos = await firmarFotos(data);
+        if (!P.sigueEn(vista)) return;
+        ponerFoto(avatarPropio, fotos[yo.foto_path]);
+        equipo.replaceChildren(...data.map(m => filaMiembro(m, yo, fotos[m.foto_path])));
+    };
+
+    function avatar(miembro, clase = '') {
+        const iniciales = miembro.nombre.trim().split(/\s+/).slice(0, 2).map(p => [...p][0].toUpperCase()).join('');
+        return el('div', { class: `avatar ${clase}`, 'aria-hidden': 'true' }, iniciales);
+    }
+
+    function ponerFoto(nodo, url) {
+        if (url) nodo.replaceChildren(el('img', { src: url, alt: '' }));
+    }
+
+    async function firmarFotos(miembros) {
+        const rutas = miembros.map(m => m.foto_path).filter(Boolean);
+        if (!rutas.length) return {};
+        const { data } = await P.db.storage.from('perfiles').createSignedUrls(rutas, 600);
+        return Object.fromEntries((data || []).filter(f => f.signedUrl).map(f => [f.path, f.signedUrl]));
+    }
+
+    async function cambiarFoto(yo, archivo) {
+        let ruta = null;
+        if (archivo) {
+            let foto;
+            try {
+                foto = await P.reducirFoto(archivo, { lado: 320, cuadrada: true });
+            } catch (e) {
+                return window.alert('No se pudo abrir esa imagen. Prueba con otra.');
+            }
+            ruta = `${yo.usuario_id}/${crypto.randomUUID()}.jpg`;
+            const { error } = await P.db.storage.from('perfiles').upload(ruta, foto, { contentType: 'image/jpeg' });
+            if (error) return window.alert('No se pudo subir la foto. Intenta de nuevo.');
+        }
+
+        const { error } = await P.db.from('miembros').update({ foto_path: ruta }).eq('usuario_id', yo.usuario_id);
+        const sobrante = error ? ruta : yo.foto_path;
+        if (sobrante) await P.db.storage.from('perfiles').remove([sobrante]);
+        if (error) return window.alert(P.mensajeError(error));
+        P.verPerfil(archivo ? 'Foto actualizada.' : 'Foto eliminada.');
+    }
+
+    // ---------- Equipo ----------
+
+    function filaMiembro(miembro, yo, url) {
+        const imagen = avatar(miembro);
+        ponerFoto(imagen, url);
+        const esYo = miembro.usuario_id === yo.usuario_id;
+        const datos = el('span', {}, el('strong', {}, esYo ? `${miembro.nombre} (tú)` : miembro.nombre),
+            [miembro.comite, ROLES[miembro.rol]].filter(Boolean).join(' · '));
+        if (yo.rol !== 'coordinador' || esYo) return el('div', { class: 'miembro' }, imagen, datos);
+
+        const rol = el('select', { 'aria-label': `Rol de ${miembro.nombre}`, onchange: async () => {
+            const { error } = await P.db.rpc('cambiar_rol', { miembro: miembro.usuario_id, nuevo_rol: rol.value });
+            if (error) {
+                rol.value = miembro.rol;
+                return window.alert(P.mensajeError(error));
+            }
+            P.verPerfil(`${miembro.nombre} ahora tiene el rol ${ROLES[rol.value]}.`);
+        } }, ...Object.entries(ROLES).map(([clave, texto]) => el('option', { value: clave, selected: clave === miembro.rol }, texto)));
+
+        const quitar = boton('Quitar', () => {
+            if (!window.confirm(`¿Quitar a ${miembro.nombre} del comité? Ya no podrá registrar ni revisar nada. Los sitios que registró se conservan.`)) return;
+            P.conEspera(quitar, async () => {
+                const { error } = await P.db.rpc('quitar_miembro', { miembro: miembro.usuario_id });
+                if (error) return window.alert(P.mensajeError(error));
+                if (miembro.foto_path) await P.db.storage.from('perfiles').remove([miembro.foto_path]);
+                P.verPerfil(`${miembro.nombre} ya no tiene acceso.`);
+            });
+        }, 'peligro');
+        return el('div', { class: 'miembro' }, imagen, datos, rol, quitar);
+    }
+
+    // ---------- Datos propios ----------
+
+    async function descargarDatos() {
+        const { data, error } = await P.db.rpc('mis_datos');
+        if (error) return window.alert(P.mensajeError(error));
+        const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+        el('a', { href: url, download: 'mis_datos_hermosillo_verde.json' }).click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function verBorrarCuenta() {
+        const estado = el('div');
+        const enviar = el('button', { type: 'submit', class: 'btn peligro' }, 'Borrar mi cuenta para siempre');
+        const form = el('form', { onsubmit: evento => {
+            evento.preventDefault();
+            P.conEspera(enviar, async () => {
+                // Volver a entrar deja en la sesión la hora en que se escribió la contraseña; la base la exige.
+                const acceso = await P.db.auth.signInWithPassword({ email: P.usuario.email, password: form.clave.value });
+                if (acceso.error) {
+                    return estado.replaceChildren(aviso(acceso.error.status === 400
+                        ? 'La contraseña no es correcta.' : P.mensajeError(acceso.error), 'error'));
+                }
+                const foto = P.miembro.foto_path;
+                const { error } = await P.db.rpc('borrar_mi_cuenta');
+                if (error) return estado.replaceChildren(aviso(P.mensajeError(error), 'error'));
+                if (foto) await P.db.storage.from('perfiles').remove([foto]);
+                await P.db.auth.signOut({ scope: 'local' });
+                await P.recargarMiembro();
+                P.verLista('Tu cuenta y tu perfil se borraron.');
+            });
+        } },
+            campo('Escribe tu contraseña para confirmar', { name: 'clave', type: 'password', required: true, autocomplete: 'current-password' }),
+            estado,
+            el('div', { class: 'fila' }, enviar, boton('Cancelar', () => P.verPerfil())));
+
+        P.pintar(el('h2', {}, 'Borrar mi cuenta'),
+            el('p', { class: 'nota' }, 'Se borran tu acceso, tu nombre, tu comité y tu foto. Los sitios y conteos que registraste se quedan, sin tu nombre. No se puede deshacer.'),
+            form);
+    }
+})();
