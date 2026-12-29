@@ -311,21 +311,6 @@ h3 i { color: var(--color-texto); }
 
 .status-text { color: var(--color-texto); font-weight: 700; }
 
-.toggle-verano {
-    margin-top: 10px;
-    width: 100%;
-    padding: 8px 12px;
-    background: #fff;
-    color: var(--color-texto);
-    border: 1.5px solid var(--color-primary);
-    border-radius: 8px;
-    font-size: 12px;
-    font-weight: 700;
-    cursor: pointer;
-}
-
-.toggle-verano:hover { background: var(--color-texto); color: #fff; }
-
 .legend {
     position: absolute;
     bottom: 30px;
