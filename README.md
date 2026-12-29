@@ -29,7 +29,7 @@ Para guardar sitios y reportes hay que conectar Supabase: sigue [supabase/README
 3. Lee cuántos árboles necesita y por qué.
 4. Pulsa **"Descargar diagnóstico"**.
 
-**Seguimiento.** En la pestaña **Sitios**, cada jornada de plantación se registra como un sitio. El comité cuenta los árboles vivos cada tres meses y los vecinos reportan cómo está el sitio con una foto.
+**Seguimiento.** En la pestaña **Sitios plantados**, cada jornada de plantación se registra como un sitio. El comité cuenta los árboles vivos cada tres meses y los vecinos reportan cómo está el sitio con una foto.
 
 **Siguiente paso.** Priorizar las colonias con temperatura de superficie, cobertura vegetal y vulnerabilidad social.
 

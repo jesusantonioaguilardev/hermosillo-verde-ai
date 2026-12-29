@@ -118,6 +118,7 @@ function cambiarVista(vista) {
     document.querySelectorAll('.vista-btn').forEach(btn => btn.setAttribute('aria-pressed', btn.dataset.vista === vista));
     document.getElementById('leyenda-calor').classList.toggle('hidden', vista !== 'calor');
     document.getElementById('leyenda-prioridad').classList.toggle('hidden', vista !== 'prioridad');
+    document.querySelector('.primeras').open = vista === 'prioridad';
     capaColonias.eachLayer(capa => capa.setStyle(estiloColonia(capa.feature)));
     if (sectorSeleccionado) sectorSeleccionado.eachLayer(capa => capa.setStyle({ fillColor: colorColonia(capa.feature.properties) }));
 }
@@ -288,10 +289,10 @@ function seleccionarColonia(layer, feature) {
     sectorSeleccionado = L.geoJSON(feature, {
         style: {
             fillColor: colorColonia(props),
-            weight: 2.5,
+            weight: 3,
             opacity: 1,
-            color: '#000000',
-            fillOpacity: 0.7
+            color: '#17281f',
+            fillOpacity: 0.45
         }
     }).addTo(mapa);
 
@@ -310,7 +311,10 @@ function seleccionarColonia(layer, feature) {
 
     document.getElementById('colonia-name').textContent = props.nombre;
     document.getElementById('colonia-temp').textContent = `${props.temp_superficie_c.toFixed(1)} °C`;
-    document.getElementById('colonia-diferencia').textContent = `${diagnostico.diferencia > 0 ? '+' : ''}${diagnostico.diferencia.toFixed(1)} °C · ${NOMBRE_SEVERIDAD[diagnostico.severidad]}`;
+    document.getElementById('colonia-diferencia').textContent = `en la superficie, ${diagnostico.diferencia > 0 ? '+' : ''}${diagnostico.diferencia.toFixed(1)} °C contra la ciudad`;
+    const severidad = document.getElementById('colonia-severidad');
+    severidad.textContent = `Severidad ${NOMBRE_SEVERIDAD[diagnostico.severidad].toLowerCase()}`;
+    severidad.className = `etiqueta ${diagnostico.severidad}`;
     mostrarPrioridad(props.nombre);
     document.getElementById('marginacion').textContent = props.marginacion;
     document.getElementById('vegetacion').textContent = `${props.vegetacion_pct.toFixed(1)} %`;
@@ -318,9 +322,10 @@ function seleccionarColonia(layer, feature) {
     document.getElementById('area-total').textContent = `${props.area_ha.toLocaleString()} ha`;
     document.getElementById('poblacion-total').textContent = props.poblacion.toLocaleString();
     document.getElementById('densidad-total').textContent = `${props.densidad_hab_km2.toLocaleString()} hab/km²`;
-    document.getElementById('tree-count').textContent = diagnostico.arboles ? `${numero(diagnostico.arboles)} árboles` : 'Conservar los que hay';
+    document.getElementById('tree-count').textContent = numero(diagnostico.arboles);
+    document.getElementById('tree-nota').textContent = diagnostico.arboles ? 'árboles a plantar' : 'árboles faltantes: conserva los que hay';
     document.getElementById('species-suggested').textContent = especies;
-    document.getElementById('temp-reduction').textContent = diagnostico.arboles ? grados(diagnostico.reduccion) : 'Sin cambio';
+    document.getElementById('temp-reduction').textContent = diagnostico.arboles ? grados(diagnostico.reduccion).replace('menos de ', '<').replace(' ', '\u00a0') : '—';
 
     const txtJustificacion = document.getElementById('justificacion-tecnica') || document.getElementById('ai-rationale');
     if (txtJustificacion) {
@@ -332,6 +337,7 @@ function seleccionarColonia(layer, feature) {
     // El panel tapa parte del mapa: a la derecha en escritorio y abajo en celular.
     const panel = document.querySelector('.sidebar');
     const enCelular = window.innerWidth <= 768;
+    panel.scrollTop = enCelular ? document.getElementById('details').offsetTop : 0;
     mapa.fitBounds(L.geoJSON(feature).getBounds(), {
         paddingTopLeft: enCelular ? [20, 100] : [40, 40],
         paddingBottomRight: enCelular ? [20, panel.offsetHeight + 20] : [panel.offsetWidth + 40, 40],
