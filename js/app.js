@@ -336,7 +336,10 @@ function configurarEventos() {
     if (btnExportar) btnExportar.addEventListener('click', exportarDiagnostico);
 
     document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.addEventListener('click', () => mostrarPestana(btn.dataset.tab));
+        btn.addEventListener('click', () => {
+            mostrarPestana(btn.dataset.tab);
+            if (btn.dataset.tab === 'sitios' && window.Panel) window.Panel.salirDeCuenta();
+        });
     });
 
     const btnVerano = document.getElementById('toggle-verano');
@@ -351,9 +354,10 @@ function configurarEventos() {
     });
 }
 
-function mostrarPestana(nombre) {
+// La cuenta usa el panel de Sitios, pero sin marcar ninguna pestaña: marcada = null.
+function mostrarPestana(nombre, marcada = nombre) {
     document.querySelectorAll('.tab-btn').forEach(btn => {
-        const activa = btn.dataset.tab === nombre;
+        const activa = btn.dataset.tab === marcada;
         btn.classList.toggle('active', activa);
         btn.setAttribute('aria-selected', activa);
     });

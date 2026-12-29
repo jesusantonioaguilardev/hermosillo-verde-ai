@@ -34,6 +34,7 @@
     let capaSitios = null;
     let marcadorNuevo = null;
     let vista = 0;
+    let enCuenta = false;
 
     document.addEventListener('DOMContentLoaded', iniciar);
 
@@ -72,7 +73,6 @@
         if (fallo) {
             history.replaceState(null, '', window.location.pathname);
             verAcceso(mensajeAcceso(fallo));
-            mostrarPestana('sitios');
             return;
         }
         if (usuario && esCorreo) {
@@ -189,9 +189,20 @@
 
     function pintar(...nodos) {
         vista++;
-        document.getElementById('tab-sitios').replaceChildren(...nodos.filter(Boolean));
+        enCuenta = false;
+        const panel = document.getElementById('tab-sitios');
+        panel.replaceChildren(...nodos.filter(Boolean));
+        if (!panel.classList.contains('hidden')) mostrarPestana('sitios');
         document.querySelector('.sidebar').scrollTop = 0;
         return vista;
+    }
+
+    // Acceso y perfil: al tocar la pestaña Sitios se vuelve a la lista.
+    function pintarCuenta(...nodos) {
+        const numero = pintar(...nodos);
+        enCuenta = true;
+        mostrarPestana('sitios', null);
+        return numero;
     }
 
     function encabezado() {
@@ -290,7 +301,7 @@
             campo('Contraseña', { name: 'clave', type: 'password', required: true, autocomplete: 'current-password' }),
             el('div', { class: 'fila' }, enviar, boton('Cancelar', () => verLista())));
 
-        pintar(el('h2', {}, 'Iniciar sesión'),
+        pintarCuenta(el('h2', {}, 'Iniciar sesión'),
             el('p', { class: 'nota' }, 'Es para personas del comité. Para reportar un sitio no necesitas cuenta.'),
             estado, google, el('p', { class: 'separador' }, 'o con tu correo'), form);
     }
@@ -693,7 +704,7 @@
     }
 
     window.Panel = {
-        el, boton, aviso, campo, pintar, conEspera, mensajeError, reducirFoto, verLista, salir, entrarConGoogle,
+        el, boton, aviso, campo, pintar, pintarCuenta, conEspera, mensajeError, reducirFoto, verLista, salir, entrarConGoogle,
         get db() { return db; },
         get usuario() { return usuario; },
         get miembro() { return miembro; },
@@ -701,6 +712,7 @@
             const { data } = await db.auth.getSession();
             await cargarMiembro(data.session);
         },
-        sigueEn: numero => vista === numero
+        sigueEn: numero => vista === numero,
+        salirDeCuenta: () => { if (enCuenta) verLista(); }
     };
 })();
