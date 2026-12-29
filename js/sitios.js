@@ -773,6 +773,7 @@
         get db() { return db; },
         get usuario() { return usuario; },
         get miembro() { return miembro; },
+        get sitios() { return sitios; },
         async recargarMiembro() {
             const { data } = await db.auth.getSession();
             await cargarMiembro(data.session);
