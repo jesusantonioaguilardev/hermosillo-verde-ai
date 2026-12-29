@@ -21,7 +21,7 @@
                 const { error } = await P.db.auth.updateUser({ password: form.clave.value });
                 if (error) return estado.replaceChildren(aviso(errorClave(error), 'error'));
                 if (P.miembro) P.verPerfil('Contraseña guardada. Revisa tu perfil.');
-                else P.verLista('Contraseña guardada.');
+                else verSinAlta('Contraseña guardada.');
             });
         } },
             el('input', { type: 'email', class: 'hidden', autocomplete: 'username', value: P.usuario.email, readonly: '' }),
@@ -29,7 +29,7 @@
             campo('Repite la contraseña', { name: 'repetir', type: 'password', required: true, autocomplete: 'new-password' }),
             estado, enviar);
 
-        P.pintar(el('h2', {}, 'Crea tu contraseña'),
+        P.pintarCuenta(el('h2', {}, 'Crea tu contraseña'),
             el('p', { class: 'nota' }, `Cuenta: ${P.usuario.email}. Usa una que no tengas en otro sitio.`), form);
     };
 
@@ -41,10 +41,25 @@
 
     // ---------- Perfil ----------
 
+    // La cuenta existe, pero nadie la ha agregado al comité (o la quitaron).
+    function verSinAlta(mensaje) {
+        const revisar = boton('Revisar de nuevo', () => P.conEspera(revisar, () => P.verPerfil()), 'primario');
+        P.pintarCuenta(
+            el('h2', {}, 'Mi perfil'),
+            mensaje && aviso(mensaje, 'ok'),
+            el('div', { class: 'perfil-foto' }, avatar({ nombre: P.usuario.email }, 'grande'),
+                el('div', {}, el('strong', {}, P.usuario.email))),
+            P.errorMiembro
+                ? aviso('No se pudo cargar tu perfil. Revisa tu conexión e intenta de nuevo.', 'error')
+                : aviso('Entraste bien, pero esta cuenta todavía no está dada de alta en el comité. Pídele a quien coordina que la agregue con este mismo correo.'),
+            el('div', { class: 'fila' }, revisar, boton('Cerrar sesión', P.salir)));
+    }
+
     P.verPerfil = async function (mensaje) {
         await P.recargarMiembro();
         const yo = P.miembro;
-        if (!yo) return P.verLista('Tu cuenta ya no está dada de alta en un comité.', 'error');
+        if (!P.usuario) return P.verAcceso('Tu sesión terminó. Entra de nuevo.');
+        if (!yo) return verSinAlta();
 
         const estado = el('div');
         const avatarPropio = avatar(yo, 'grande');
@@ -72,7 +87,6 @@
 
         const limpieza = el('div');
         const vista = P.pintarCuenta(
-            boton('← Todos los sitios', () => P.verLista(), 'enlace'),
             el('h2', {}, 'Mi perfil'),
             mensaje && aviso(mensaje, 'ok'),
             el('div', { class: 'perfil-foto' }, avatarPropio, el('div', {}, archivo, cambiar, quitar || null)),

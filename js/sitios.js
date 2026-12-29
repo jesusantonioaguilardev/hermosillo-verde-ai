@@ -39,6 +39,7 @@
     let marcadorNuevo = null;
     let vista = 0;
     let enCuenta = false;
+    let errorMiembro = null;
 
     document.addEventListener('DOMContentLoaded', iniciar);
 
@@ -65,10 +66,9 @@
             auth: { flowType: esCorreo ? 'implicit' : 'pkce', detectSessionInUrl: !fallo }
         });
         document.getElementById('btn-cuenta').addEventListener('click', () => {
-            mostrarPestana('sitios');
-            if (miembro) Panel.verPerfil();
-            else if (usuario) verLista();
-            else verAcceso();
+            if (!usuario) return verAcceso();
+            pintarCuenta(el('h2', {}, 'Mi perfil'), el('p', { class: 'nota' }, 'Cargando...'));
+            Panel.verPerfil();
         });
         const { data } = await db.auth.getSession();
         await cargarMiembro(data.session);
@@ -81,11 +81,9 @@
         }
         if (usuario && esCorreo) {
             Panel.verCrearClave();
-            mostrarPestana('sitios');
             return;
         }
         if (consulta.has('code')) {
-            mostrarPestana('sitios');
             history.replaceState(null, '', window.location.pathname);
             if (!usuario) verAcceso('No se pudo completar el acceso con Google. Intenta de nuevo.');
             else if (!Panel.alVolverDeGoogle()) entrar();
@@ -103,9 +101,11 @@
     async function cargarMiembro(sesion) {
         usuario = sesion ? sesion.user : null;
         miembro = null;
+        errorMiembro = null;
         if (usuario) {
-            const { data } = await db.from('miembros').select('*').eq('usuario_id', usuario.id).maybeSingle();
+            const { data, error } = await db.from('miembros').select('*').eq('usuario_id', usuario.id).maybeSingle();
             miembro = data;
+            errorMiembro = error;
         }
         const cuenta = document.getElementById('btn-cuenta');
         cuenta.textContent = usuario ? 'Mi perfil' : 'Iniciar sesión';
@@ -206,19 +206,22 @@
     function pintar(...nodos) {
         vista++;
         enCuenta = false;
-        const panel = document.getElementById('tab-sitios');
-        panel.replaceChildren(...nodos.filter(Boolean));
-        if (!panel.classList.contains('hidden')) mostrarPestana('sitios');
+        document.getElementById('tab-sitios').replaceChildren(...nodos.filter(Boolean));
+        // Si la persona está viendo Colonias, la lista se actualiza sin moverla de ahí.
+        if (document.getElementById('tab-colonias').classList.contains('hidden')) mostrarPestana('sitios');
         document.querySelector('.sidebar').scrollTop = 0;
         return vista;
     }
 
-    // Acceso y perfil: al tocar la pestaña Sitios se vuelve a la lista.
+    // Acceso y perfil tienen su propio panel. Al volver a la pestaña Sitios se redibuja la lista.
     function pintarCuenta(...nodos) {
-        const numero = pintar(...nodos);
+        terminarUbicacion();
+        vista++;
         enCuenta = true;
-        mostrarPestana('sitios', null);
-        return numero;
+        document.getElementById('tab-cuenta').replaceChildren(...nodos.filter(Boolean));
+        mostrarPestana('cuenta');
+        document.querySelector('.sidebar').scrollTop = 0;
+        return vista;
     }
 
     function encabezado() {
@@ -264,8 +267,7 @@
         pintar(
             encabezado(),
             mensaje && aviso(mensaje, tipo),
-            usuario && !miembro && aviso(`Entraste como ${usuario.email}, pero esa cuenta no está dada de alta en un comité. Pídele a quien coordina que te agregue.`),
-            usuario && !miembro && boton('Cerrar sesión', salir),
+            usuario && !miembro && !errorMiembro && aviso('Tu cuenta todavía no está dada de alta en el comité. En "Mi perfil" ves qué falta.'),
             errorCarga && aviso('No se pudieron cargar los sitios. Revisa tu conexión y recarga la página.', 'error'),
             el('div', { class: 'resumen dos-por-dos' },
                 el('div', {}, el('strong', {}, String(sitios.length)), 'sitios'),
@@ -324,9 +326,10 @@
             estado, google, el('p', { class: 'separador' }, 'o con tu correo'), form);
     }
 
-    // Quien entra por primera vez llega a su perfil para completarlo.
+    // Quien entra por primera vez llega a su perfil: para completarlo o para ver que falta su alta.
     function entrar() {
-        if (miembro && !miembro.comite) Panel.verPerfil('Ya entraste. Completa tu perfil para empezar.');
+        if (!miembro) Panel.verPerfil();
+        else if (!miembro.comite) Panel.verPerfil('Ya entraste. Completa tu perfil para empezar.');
         else verLista();
     }
 
@@ -801,10 +804,11 @@
     }
 
     window.Panel = {
-        el, boton, aviso, campo, pintar, pintarCuenta, conEspera, mensajeError, reducirFoto, verLista, salir, entrarConGoogle,
+        el, boton, aviso, campo, pintar, pintarCuenta, conEspera, mensajeError, reducirFoto, verLista, verAcceso, salir, entrarConGoogle,
         get db() { return db; },
         get usuario() { return usuario; },
         get miembro() { return miembro; },
+        get errorMiembro() { return errorMiembro; },
         get sitios() { return sitios; },
         async recargarMiembro() {
             const { data } = await db.auth.getSession();

@@ -481,17 +481,18 @@ function configurarEventos() {
     });
 }
 
-// La cuenta usa el panel de Sitios, pero sin marcar ninguna pestaña: marcada = null.
-function mostrarPestana(nombre, marcada = nombre) {
+// "cuenta" no es una pestaña: se abre con el botón de arriba y deja las dos pestañas sin marcar.
+function mostrarPestana(nombre) {
     document.querySelectorAll('.tab-btn').forEach(btn => {
-        const activa = btn.dataset.tab === marcada;
+        const activa = btn.dataset.tab === nombre;
         btn.classList.toggle('active', activa);
         btn.setAttribute('aria-selected', activa);
         // Una sola pestaña recibe el tabulador; entre ellas se cambia con las flechas.
-        btn.tabIndex = btn.dataset.tab === nombre ? 0 : -1;
+        btn.tabIndex = activa || (nombre === 'cuenta' && btn.dataset.tab === 'colonias') ? 0 : -1;
     });
-    document.getElementById('tab-colonias').classList.toggle('hidden', nombre !== 'colonias');
-    document.getElementById('tab-sitios').classList.toggle('hidden', nombre !== 'sitios');
+    ['colonias', 'sitios', 'cuenta'].forEach(panel =>
+        document.getElementById(`tab-${panel}`).classList.toggle('hidden', panel !== nombre));
+    document.getElementById('btn-cuenta').classList.toggle('activo', nombre === 'cuenta');
 }
 
 function cerrarDetalles() {
