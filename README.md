@@ -63,6 +63,7 @@ js/redirigir.js            manda la dirección vieja de GitHub Pages a la de Ver
 supabase/schema.sql        tablas y permisos
 privacidad.html            aviso de privacidad
 img/google.svg             logotipo del botón de Google
+vendor/                    Leaflet, Font Awesome y cliente de Supabase, con su versión en el nombre
 vercel.json                cabeceras de seguridad de la página publicada
 data/colonias_hermosillo.js  colonias en GeoJSON
 ```
