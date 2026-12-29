@@ -11,9 +11,9 @@ const CONFIG = {
         moderada: '#fcbf49'
     },
     especies: {
-        critica: "Mezquite Dulce (Prosopis glandulosa) y Palo Verde Nativo (Parkinsonia aculeata)",
-        alta: "Palo Brea (Cercidium praecox) y Tecoma/San Pedro (Tecoma stans)",
-        moderada: "Olneya/Palo Fierro (Olneya tesota) y Huizache (Acacia farnesiana)"
+        critica: "Mezquite (Prosopis velutina) y Palo verde (Parkinsonia florida)",
+        alta: "Palo verde (Parkinsonia florida) y Palo fierro (Olneya tesota)",
+        moderada: "Palo fierro (Olneya tesota) y Torote (Bursera microphylla)"
     },
     fraccionPlantable: {
         critica: 0.20,
@@ -21,6 +21,8 @@ const CONFIG = {
         moderada: 0.08
     },
     areaCopaArbolM2: 28.27,
+    // López González y col. (2021): 10 % más de vegetación se asocia con 1.1 °C menos en superficie
+    reduccionPorPunto: 1.1 / 10,
     umbralCritica: 44,
     umbralAlta: 41
 };
@@ -175,9 +177,8 @@ function calcularDiagnostico(props) {
 
     const arboles = Math.round((terrenoUtilizableM2 * fraccion) / CONFIG.areaCopaArbolM2);
 
-    let reduccion = (arboles / Math.max(props.area_ha, 0.01)) * 0.005;
-    if (reduccion > 3.8) reduccion = 3.8;
-    if (reduccion < 0.5) reduccion = 0.5;
+    const puntosCobertura = (arboles * CONFIG.areaCopaArbolM2 / Math.max(props.area_m2, 1)) * 100;
+    const reduccion = puntosCobertura * CONFIG.reduccionPorPunto;
 
     return { temp, severidad, arboles, reduccion };
 }
@@ -192,6 +193,9 @@ function generarJustificacion(props, diagnostico) {
 }
 
 function seleccionarColonia(layer, feature) {
+    if (window.eligiendoUbicacion) return;
+    mostrarPestana('colonias');
+
     const props = feature.properties;
 
     if (sectorSeleccionado) mapa.removeLayer(sectorSeleccionado);
@@ -294,7 +298,7 @@ function inicializarGestosMovil() {
         touchMoveY = e.touches[0].clientY;
         const deltaY = touchMoveY - touchStartY;
 
-        if (deltaY > 0) {
+        if (deltaY > 0 && sidebar.scrollTop <= 0) {
             sidebar.style.transform = `translateY(${deltaY}px)`;
         }
     }, { passive: true });
@@ -304,7 +308,7 @@ function inicializarGestosMovil() {
         const deltaY = touchMoveY - touchStartY;
         const alturaPanel = sidebar.offsetHeight;
 
-        if (deltaY > alturaPanel * 0.20) {
+        if (deltaY > alturaPanel * 0.20 && sidebar.scrollTop <= 0) {
             sidebar.classList.add('minimizado');
             sidebar.style.transform = '';
         } else {
@@ -317,7 +321,7 @@ function inicializarGestosMovil() {
 
     sidebar.addEventListener('click', (e) => {
         const topHeaderArea = e.clientY - sidebar.getBoundingClientRect().top;
-        if (topHeaderArea < 60 && sidebar.classList.contains('minimizado')) {
+        if (topHeaderArea >= 0 && topHeaderArea < 60 && sidebar.classList.contains('minimizado')) {
             sidebar.classList.remove('minimizado');
             sidebar.style.transform = 'translateY(0)';
         }
@@ -331,6 +335,10 @@ function configurarEventos() {
     const btnExportar = document.getElementById('export-btn');
     if (btnExportar) btnExportar.addEventListener('click', exportarDiagnostico);
 
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => mostrarPestana(btn.dataset.tab));
+    });
+
     const btnVerano = document.getElementById('toggle-verano');
     if (btnVerano) btnVerano.addEventListener('click', alternarVerano);
 
@@ -341,6 +349,16 @@ function configurarEventos() {
             sidebar.style.transform = '';
         }
     });
+}
+
+function mostrarPestana(nombre) {
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        const activa = btn.dataset.tab === nombre;
+        btn.classList.toggle('active', activa);
+        btn.setAttribute('aria-selected', activa);
+    });
+    document.getElementById('tab-colonias').classList.toggle('hidden', nombre !== 'colonias');
+    document.getElementById('tab-sitios').classList.toggle('hidden', nombre !== 'sitios');
 }
 
 function cerrarDetalles() {
@@ -368,7 +386,7 @@ function exportarDiagnostico() {
         severidad: diagnostico.severidad,
         arboles_recomendados: diagnostico.arboles,
         especies_recomendadas: especies,
-        reduccion_termica_estimada: `${diagnostico.reduccion.toFixed(1)}°C`,
+        reduccion_estimada_en_superficie: `${diagnostico.reduccion.toFixed(1)}°C`,
         justificacion_tecnica: justificacion
     };
 
