@@ -277,16 +277,16 @@ function actualizarEstadoAPI(estado, temperatura) {
 
     if (modoVerano) {
         statusText.textContent = `Ejemplo: tarde de julio (${CONFIG.temperaturaVerano}°C en el aire)`;
-        statusText.style.color = '#d90429';
+        statusText.style.color = '#b30322';
     } else if (estado === 'conectado') {
         statusText.textContent = `${temperatura}°C en el aire, en vivo`;
-        statusText.style.color = '#2a9d8f';
+        statusText.style.color = '#1c7468';
     } else if (estado === 'error') {
         statusText.textContent = 'Error al cargar datos';
-        statusText.style.color = '#d90429';
+        statusText.style.color = '#b30322';
     } else {
         statusText.textContent = `${temperatura}°C en el aire (sin conexión, valor fijo)`;
-        statusText.style.color = '#f77f00';
+        statusText.style.color = '#9a4d00';
     }
 }
 
@@ -397,6 +397,12 @@ function configurarEventos() {
     });
 
     configurarBuscador();
+    document.querySelector('.tabs').addEventListener('keydown', evento => {
+        if (evento.key !== 'ArrowLeft' && evento.key !== 'ArrowRight') return;
+        const otra = [...document.querySelectorAll('.tab-btn')].find(btn => btn !== document.activeElement);
+        otra.focus();
+        otra.click();
+    });
 
     const btnVerano = document.getElementById('toggle-verano');
     if (btnVerano) btnVerano.addEventListener('click', alternarVerano);
@@ -416,6 +422,8 @@ function mostrarPestana(nombre, marcada = nombre) {
         const activa = btn.dataset.tab === marcada;
         btn.classList.toggle('active', activa);
         btn.setAttribute('aria-selected', activa);
+        // Una sola pestaña recibe el tabulador; entre ellas se cambia con las flechas.
+        btn.tabIndex = btn.dataset.tab === nombre ? 0 : -1;
     });
     document.getElementById('tab-colonias').classList.toggle('hidden', nombre !== 'colonias');
     document.getElementById('tab-sitios').classList.toggle('hidden', nombre !== 'sitios');
