@@ -19,11 +19,16 @@ const CONFIG = {
     superficiePorPunto: 0.1125,
     airePorPunto: 0.04,
     metrosPorArbolEnBanqueta: 16,
+    pesosPrioridad: { calor: 0.4, vegetacion: 0.3, vulnerabilidad: 0.3 },
+    minimoParaPrioridad: 50,
+    coloresPrioridad: { primero: '#7b1fa2', despues: '#b57edc', final: '#e6d5f2', sinDato: '#b8bfbc' },
     especies: ['Mezquite (Prosopis velutina)', 'Palo verde (Parkinsonia florida)', 'Palo fierro (Olneya tesota)', 'Torote (Bursera microphylla)']
 };
 
 const NOMBRE_SEVERIDAD = { critica: 'Crítica', alta: 'Alta', moderada: 'Moderada' };
 
+let prioridades = new Map();
+let vistaMapa = 'calor';
 let mapa = null;
 let capaColonias = null;
 let sectorSeleccionado = null;
@@ -77,10 +82,12 @@ function cargarCapaColonias() {
         return;
     }
 
+    prioridades = calcularPrioridades(COLONIAS_HERMOSILLO.features.map(f => f.properties));
     capaColonias = L.geoJSON(COLONIAS_HERMOSILLO, {
         style: estiloColonia,
         onEachFeature: procesarColonia
     }).addTo(mapa);
+    mostrarPrimeras();
 
     ocultarSpinner();
 }
@@ -100,9 +107,57 @@ function obtenerColorTermico(diferencia) {
     return CONFIG.colores[obtenerSeveridad(diferencia)];
 }
 
+function colorColonia(props) {
+    if (vistaMapa === 'calor') return obtenerColorTermico(diferenciaTermica(props));
+    const prioridad = prioridades.get(props.nombre);
+    return CONFIG.coloresPrioridad[prioridad ? prioridad.grupo : 'sinDato'];
+}
+
+function cambiarVista(vista) {
+    vistaMapa = vista;
+    document.querySelectorAll('.vista-btn').forEach(btn => btn.setAttribute('aria-pressed', btn.dataset.vista === vista));
+    document.getElementById('leyenda-calor').classList.toggle('hidden', vista !== 'calor');
+    document.getElementById('leyenda-prioridad').classList.toggle('hidden', vista !== 'prioridad');
+    capaColonias.eachLayer(capa => capa.setStyle(estiloColonia(capa.feature)));
+    if (sectorSeleccionado) sectorSeleccionado.eachLayer(capa => capa.setStyle({ fillColor: colorColonia(capa.feature.properties) }));
+}
+
+function mostrarPrimeras() {
+    const lista = document.getElementById('lista-prioridad');
+    lista.replaceChildren(...[...prioridades.values()].slice(0, 10).map(({ nombre, indice }) => {
+        const boton = document.createElement('button');
+        boton.type = 'button';
+        boton.textContent = nombre;
+        const valor = document.createElement('span');
+        valor.textContent = Math.round(indice);
+        boton.append(valor);
+        boton.addEventListener('click', () => {
+            const capa = capaColonias.getLayers().find(c => c.feature.properties.nombre === nombre);
+            seleccionarColonia(capa, capa.feature);
+        });
+        const fila = document.createElement('li');
+        fila.append(boton);
+        return fila;
+    }));
+}
+
+function mostrarPrioridad(nombre) {
+    const prioridad = prioridades.get(nombre);
+    document.getElementById('prioridad-valor').textContent = prioridad
+        ? `${Math.round(prioridad.indice)} de 100 · lugar ${prioridad.lugar} de ${prioridad.total}`
+        : 'Sin índice: viven muy pocas personas';
+    document.getElementById('prioridad-partes').classList.toggle('hidden', !prioridad);
+    if (!prioridad) return;
+    Object.entries(prioridad.partes).forEach(([clave, valor]) => {
+        const medidor = document.getElementById(`parte-${clave}`);
+        medidor.value = valor;
+        medidor.textContent = `${Math.round(valor * 100)} %`;
+    });
+}
+
 function estiloColonia(feature) {
     return {
-        fillColor: obtenerColorTermico(diferenciaTermica(feature.properties)),
+        fillColor: colorColonia(feature.properties),
         weight: 1, // Más delgado
         opacity: 0.4, // Borde muy suave
         color: '#ffffff', // Borde blanco para que se fusione limpiamente
@@ -124,6 +179,42 @@ function procesarColonia(feature, layer) {
         mouseover: evento => resaltarAlHover(evento.target),
         mouseout: evento => deshighlightAlHover(evento.target)
     });
+}
+
+// Lleva los valores a 0-1. Se recorta en los percentiles 5 y 95 para que un caso extremo no aplaste a los demás.
+function normalizador(valores) {
+    const orden = [...valores].sort((a, b) => a - b);
+    const percentil = p => orden[Math.round(p * (orden.length - 1))];
+    const [minimo, maximo] = [percentil(0.05), percentil(0.95)];
+    return valor => Math.min(1, Math.max(0, (valor - minimo) / (maximo - minimo)));
+}
+
+// Índice de 0 a 100 y lugar de cada colonia habitada. Las fórmulas se explican en metodologia.html.
+function calcularPrioridades(colonias) {
+    const habitadas = colonias.filter(c => c.poblacion >= CONFIG.minimoParaPrioridad);
+    const conEdades = c => c.menores_15_pct !== null;
+    const dependientes = c => c.menores_15_pct + c.mayores_65_pct;
+    const calor = normalizador(habitadas.map(c => c.temp_superficie_c));
+    const falta = normalizador(habitadas.map(c => -c.vegetacion_pct));
+    const edades = normalizador(habitadas.filter(conEdades).map(dependientes));
+    // En el índice de CONAPO, un valor más bajo significa más marginación.
+    const marginacion = normalizador(habitadas.map(c => -c.indice_marginacion));
+    const pesos = CONFIG.pesosPrioridad;
+
+    return new Map(habitadas.map(c => {
+        const pobreza = marginacion(-c.indice_marginacion);
+        const partes = {
+            calor: calor(c.temp_superficie_c),
+            vegetacion: falta(-c.vegetacion_pct),
+            // INEGI oculta las edades en algunas colonias chicas; ahí solo cuenta la marginación.
+            vulnerabilidad: conEdades(c) ? (edades(dependientes(c)) + pobreza) / 2 : pobreza
+        };
+        const indice = 100 * Object.keys(pesos).reduce((suma, clave) => suma + pesos[clave] * partes[clave], 0);
+        return { nombre: c.nombre, partes, indice };
+    }).sort((a, b) => b.indice - a.indice).map((c, i, todas) => {
+        const grupo = i < todas.length / 4 ? 'primero' : i < todas.length / 2 ? 'despues' : 'final';
+        return [c.nombre, { ...c, lugar: i + 1, total: todas.length, grupo }];
+    }));
 }
 
 function calcularDiagnostico(props) {
@@ -176,6 +267,8 @@ function generarJustificacion(props, d) {
     if (props.menores_15_pct !== null && props.poblacion >= 50) {
         partes.push(`Viven aquí ${numero(props.poblacion)} personas: ${Math.round(props.menores_15_pct)} % son menores de 15 años y ${Math.round(props.mayores_65_pct)} % tienen 65 o más, los grupos más vulnerables al calor.`);
     }
+    const prioridad = prioridades.get(props.nombre);
+    if (prioridad) partes.push(`Es el lugar ${prioridad.lugar} de ${prioridad.total} en prioridad para plantar.`);
     return partes.join(' ');
 }
 
@@ -194,7 +287,7 @@ function seleccionarColonia(layer, feature) {
 
     sectorSeleccionado = L.geoJSON(feature, {
         style: {
-            fillColor: obtenerColorTermico(diferenciaTermica(props)),
+            fillColor: colorColonia(props),
             weight: 2.5,
             opacity: 1,
             color: '#000000',
@@ -218,6 +311,8 @@ function seleccionarColonia(layer, feature) {
     document.getElementById('colonia-name').textContent = props.nombre;
     document.getElementById('colonia-temp').textContent = `${props.temp_superficie_c.toFixed(1)} °C`;
     document.getElementById('colonia-diferencia').textContent = `${diagnostico.diferencia > 0 ? '+' : ''}${diagnostico.diferencia.toFixed(1)} °C · ${NOMBRE_SEVERIDAD[diagnostico.severidad]}`;
+    mostrarPrioridad(props.nombre);
+    document.getElementById('marginacion').textContent = props.marginacion;
     document.getElementById('vegetacion').textContent = `${props.vegetacion_pct.toFixed(1)} %`;
     document.getElementById('viviendas').textContent = numero(props.viviendas);
     document.getElementById('area-total').textContent = `${props.area_ha.toLocaleString()} ha`;
@@ -369,6 +464,7 @@ function configurarEventos() {
     });
 
     configurarBuscador();
+    document.querySelectorAll('.vista-btn').forEach(btn => btn.addEventListener('click', () => cambiarVista(btn.dataset.vista)));
     document.querySelector('.tabs').addEventListener('keydown', evento => {
         if (evento.key !== 'ArrowLeft' && evento.key !== 'ArrowRight') return;
         const otra = [...document.querySelectorAll('.tab-btn')].find(btn => btn !== document.activeElement);
@@ -422,6 +518,8 @@ function exportarDiagnostico() {
         temperatura_superficie_c: props.temp_superficie_c,
         diferencia_con_la_ciudad_c: Number(diagnostico.diferencia.toFixed(1)),
         severidad: diagnostico.severidad,
+        marginacion: props.marginacion,
+        prioridad: prioridades.has(props.nombre) ? Math.round(prioridades.get(props.nombre).indice) : null,
         arboles_a_plantar: diagnostico.arboles,
         arboles_adultos_necesarios: diagnostico.arbolesVivos,
         especies_recomendadas: especies,

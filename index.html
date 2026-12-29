@@ -38,12 +38,22 @@
             <input id="buscar-colonia" type="search" autocomplete="off" placeholder="Escribe un nombre">
             <div id="resultados-colonia" aria-live="polite"></div>
         </div>
+        <div class="vistas" role="group" aria-label="Qué muestra el mapa">
+            <button class="vista-btn" data-vista="calor" aria-pressed="true" type="button">Calor</button>
+            <button class="vista-btn" data-vista="prioridad" aria-pressed="false" type="button">Dónde plantar primero</button>
+        </div>
         <div id="instruction" class="info-box instruction-box">
             <p>
                 <i class="fas fa-hand-pointer"></i>
                 <strong>Instrucciones:</strong> Toca cualquier colonia del mapa para ver su diagnóstico de reforestación con datos de INEGI y mediciones de satélite.
             </p>
         </div>
+
+        <details class="primeras">
+            <summary>Las 10 colonias con más prioridad</summary>
+            <ol id="lista-prioridad"></ol>
+            <p>Combina calor (40 %), falta de vegetación (30 %) y población vulnerable (30 %).</p>
+        </details>
 
         <div id="details" class="info-box details-box hidden">
             <div class="details-header">
@@ -74,6 +84,22 @@
                 <div class="data-field">
                     <span class="label">Vegetación:</span>
                     <span id="vegetacion" class="value">-</span>
+                </div>
+                <div class="data-field">
+                    <span class="label">Marginación (CONAPO):</span>
+                    <span id="marginacion" class="value">-</span>
+                </div>
+            </div>
+
+            <hr>
+
+            <div class="data-section">
+                <h3><i class="fas fa-seedling"></i> Prioridad para Plantar</h3>
+                <p id="prioridad-valor" class="prioridad-valor">-</p>
+                <div id="prioridad-partes">
+                    <label>Calor <meter id="parte-calor" min="0" max="1"></meter></label>
+                    <label>Falta de vegetación <meter id="parte-vegetacion" min="0" max="1"></meter></label>
+                    <label>Población vulnerable <meter id="parte-vulnerabilidad" min="0" max="1"></meter></label>
                 </div>
             </div>
 
@@ -153,6 +179,7 @@
     </div>
 
     <div class="legend" role="region" aria-label="Leyenda del mapa">
+        <div id="leyenda-calor">
         <div class="legend-header">
             <h4><i class="fas fa-temperature-high"></i> Severidad de Isla de Calor</h4>
         </div>
@@ -171,6 +198,20 @@
             <div class="legend-item">
                 <span class="legend-color moderate"></span>
                 <span class="legend-label">Moderada (−1 °C o menos)</span>
+            </div>
+        </div>
+        </div>
+
+        <div id="leyenda-prioridad" class="hidden">
+            <div class="legend-header">
+                <h4><i class="fas fa-seedling"></i> Dónde plantar primero</h4>
+            </div>
+            <p class="legend-note">Calor, falta de vegetación y población vulnerable</p>
+            <div class="legend-items">
+                <div class="legend-item"><span class="legend-color primero"></span><span class="legend-label">Primero</span></div>
+                <div class="legend-item"><span class="legend-color despues"></span><span class="legend-label">Después</span></div>
+                <div class="legend-item"><span class="legend-color final"></span><span class="legend-label">Al final</span></div>
+                <div class="legend-item"><span class="legend-color sin-dato"></span><span class="legend-label">Casi sin habitantes</span></div>
             </div>
         </div>
     </div>

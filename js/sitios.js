@@ -24,6 +24,7 @@
     const COLUMNAS_SITIO = 'id, nombre, lat, lng, colonia, fecha, comite, mezquite, palo_verde, palo_fierro, torote, arboles, cajete, acolchado, goteo, en_muestra';
     const MESES_PLANTACION = [11, 12, 1, 2, 7, 8];
     const META_SUPERVIVENCIA = 80;
+    const META_CALOR_CRITICO = 70;
     const LIMITES = { latMin: 28.7, latMax: 29.5, lngMin: -111.4, lngMax: -110.6 };
     const FOTO_MAX_BYTES = 1048576;
 
@@ -258,6 +259,7 @@
         const contados = sitios.filter(s => s.en_muestra && s.conteos.length);
         const base = contados.reduce((suma, s) => suma + s.arboles, 0);
         const vivos = contados.reduce((suma, s) => suma + s.conteos[0].vivos, 0);
+        const enCritico = sitios.filter(enCalorCritico).reduce((suma, s) => suma + s.arboles, 0);
 
         pintar(
             encabezado(),
@@ -265,10 +267,11 @@
             usuario && !miembro && aviso(`Entraste como ${usuario.email}, pero esa cuenta no está dada de alta en un comité. Pídele a quien coordina que te agregue.`),
             usuario && !miembro && boton('Cerrar sesión', salir),
             errorCarga && aviso('No se pudieron cargar los sitios. Revisa tu conexión y recarga la página.', 'error'),
-            el('div', { class: 'resumen' },
+            el('div', { class: 'resumen dos-por-dos' },
                 el('div', {}, el('strong', {}, String(sitios.length)), 'sitios'),
                 el('div', {}, el('strong', {}, plantados.toLocaleString('es-MX')), 'plantados'),
-                el('div', {}, el('strong', {}, base ? `${Math.round(vivos / base * 100)} %` : '—'), `vivos en muestra (meta ${META_SUPERVIVENCIA} %)`)),
+                el('div', {}, el('strong', {}, base ? `${Math.round(vivos / base * 100)} %` : '—'), `vivos en muestra (meta ${META_SUPERVIVENCIA} %)`),
+                el('div', {}, el('strong', {}, plantados ? `${Math.round(enCritico / plantados * 100)} %` : '—'), `en colonias de calor crítico (meta ${META_CALOR_CRITICO} %)`)),
             el('div', { class: 'fila' },
                 miembro && boton('Registrar jornada', () => verFormulario(), 'primario'),
                 sitios.length > 0 && boton('Reportar un sitio', () => abrirChat(), miembro ? '' : 'primario')),
@@ -429,7 +432,8 @@
             eleccion.mostrar(pedirUbicacion('Ese punto queda fuera de Hermosillo. Toca otro lugar del mapa.'));
             return;
         }
-        eleccion.punto = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)), colonia: coloniaEn(lat, lng) };
+        const colonia = coloniaEn(lat, lng);
+        eleccion.punto = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)), colonia: colonia ? colonia.properties.nombre : null };
         if (marcadorNuevo) marcadorNuevo.setLatLng([lat, lng]);
         else marcadorNuevo = L.marker([lat, lng], { icon: L.divIcon({ className: '', html: '<div class="pin buena"><i class="fas fa-plus"></i></div>', iconSize: [30, 30] }) }).addTo(mapa);
         eleccion.mostrar(aviso(`Ubicación: ${eleccion.punto.colonia || 'fuera de las colonias del mapa'}. Toca otro punto para cambiarla.`, 'ok'));
@@ -454,11 +458,16 @@
             }
             return dentro;
         };
-        const colonia = COLONIAS_HERMOSILLO.features.find(({ geometry }) => {
+        return COLONIAS_HERMOSILLO.features.find(({ geometry }) => {
             const poligonos = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
             return poligonos.some(([exterior, ...huecos]) => dentroDeAnillo(exterior) && !huecos.some(dentroDeAnillo));
         });
-        return colonia ? colonia.properties.nombre : null;
+    }
+
+    // Se busca por ubicación y no por nombre, para que siga funcionando si cambia el mapa de colonias.
+    function enCalorCritico(sitio) {
+        const colonia = coloniaEn(sitio.lat, sitio.lng);
+        return Boolean(colonia) && obtenerSeveridad(diferenciaTermica(colonia.properties)) === 'critica';
     }
 
     async function guardarSitio(form, estado, anterior) {
