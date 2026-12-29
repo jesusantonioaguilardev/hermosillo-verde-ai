@@ -20,6 +20,8 @@
         falta_riego: 'Les falta riego',
         danado: 'Hay daños o vandalismo'
     };
+    // Con lista de columnas: pedir "*" incluiría creado_por, que un visitante no puede leer.
+    const COLUMNAS_SITIO = 'id, nombre, lat, lng, colonia, fecha, comite, mezquite, palo_verde, palo_fierro, torote, arboles, cajete, acolchado, goteo, en_muestra';
     const MESES_PLANTACION = [11, 12, 1, 2, 7, 8];
     const META_SUPERVIVENCIA = 80;
     const LIMITES = { latMin: 28.7, latMax: 29.5, lngMin: -111.4, lngMax: -110.6 };
@@ -28,6 +30,7 @@
     let db = null;
     let sitios = [];
     let pendientes = {};
+    let propios = new Set();
     let usuario = null;
     let miembro = null;
     let errorCarga = null;
@@ -110,18 +113,30 @@
 
     async function cargarSitios() {
         const { data, error } = await db.from('sitios')
-            .select('*, conteos(id, fecha, vivos)')
+            .select(`${COLUMNAS_SITIO}, conteos(id, fecha, vivos)`)
             .order('fecha', { ascending: false });
         errorCarga = error;
         if (error) return;
 
         sitios = data.map(s => ({ ...s, conteos: s.conteos.sort((a, b) => b.fecha.localeCompare(a.fecha)) }));
         pendientes = {};
+        propios = new Set();
         if (miembro) {
+            const { data: autores } = await db.from('sitios').select('id, creado_por, conteos(id, creado_por)');
+            (autores || []).forEach(s => [s, ...s.conteos].forEach(r => { if (r.creado_por === usuario.id) propios.add(r.id); }));
             const { data: sinRevisar } = await db.from('reportes').select('sitio_id').eq('revisado', false);
             (sinRevisar || []).forEach(r => { pendientes[r.sitio_id] = (pendientes[r.sitio_id] || 0) + 1; });
         }
         dibujarSitios();
+    }
+
+    function esCoordinador() {
+        return Boolean(miembro) && miembro.rol === 'coordinador';
+    }
+
+    // La base aplica la misma regla; aquí solo decide qué botones se muestran.
+    function puedeCorregir(registro) {
+        return Boolean(miembro) && (esCoordinador() || propios.has(registro.id));
     }
 
     function supervivencia(sitio) {
@@ -255,7 +270,7 @@
                 el('div', {}, el('strong', {}, plantados.toLocaleString('es-MX')), 'plantados'),
                 el('div', {}, el('strong', {}, base ? `${Math.round(vivos / base * 100)} %` : '—'), `vivos en muestra (meta ${META_SUPERVIVENCIA} %)`)),
             el('div', { class: 'fila' },
-                miembro && boton('Registrar jornada', verFormulario, 'primario'),
+                miembro && boton('Registrar jornada', () => verFormulario(), 'primario'),
                 sitios.length > 0 && boton('Reportar un sitio', () => abrirChat(), miembro ? '' : 'primario')),
             !sitios.length && !errorCarga && el('p', { class: 'nota' }, 'Todavía no hay jornadas registradas.'),
             el('div', {}, ...sitios.map(filaSitio))
@@ -347,28 +362,29 @@
 
     // ---------- Registrar jornada ----------
 
-    function verFormulario() {
+    function verFormulario(sitio) {
         const ubicacion = el('div');
         const temporada = el('div');
         const estado = el('div');
-        const enviar = el('button', { type: 'submit', class: 'btn primario' }, 'Guardar sitio');
+        const enviar = el('button', { type: 'submit', class: 'btn primario' }, sitio ? 'Guardar cambios' : 'Guardar sitio');
+        const previo = sitio || { nombre: '', fecha: hoy(), comite: miembro.comite || '', en_muestra: true };
 
-        const form = el('form', { onsubmit: evento => { evento.preventDefault(); conEspera(enviar, () => guardarSitio(form, estado)); } },
+        const form = el('form', { onsubmit: evento => { evento.preventDefault(); conEspera(enviar, () => guardarSitio(form, estado, sitio)); } },
             ubicacion,
-            campo('Nombre del sitio', { name: 'nombre', required: true, minlength: 3, maxlength: 80, placeholder: 'Parque, camellón o escuela' }),
+            campo('Nombre del sitio', { name: 'nombre', required: true, minlength: 3, maxlength: 80, placeholder: 'Parque, camellón o escuela', value: previo.nombre }),
             el('div', { class: 'dos' },
-                campo('Fecha de la jornada', { name: 'fecha', type: 'date', required: true, max: hoy(), min: '2020-01-01', value: hoy() }),
-                campo('Comité responsable', { name: 'comite', required: true, minlength: 3, maxlength: 80, value: miembro.comite || '' })),
+                campo('Fecha de la jornada', { name: 'fecha', type: 'date', required: true, max: hoy(), min: '2020-01-01', value: previo.fecha }),
+                campo('Comité responsable', { name: 'comite', required: true, minlength: 3, maxlength: 80, value: previo.comite })),
             temporada,
             el('h3', {}, 'Árboles plantados'),
             el('div', { class: 'dos' }, ...Object.entries(ESPECIES).map(([clave, nombre]) =>
-                campo(nombre, { name: clave, type: 'number', inputmode: 'numeric', min: 0, max: 5000, step: 1, value: 0 }))),
+                campo(nombre, { name: clave, type: 'number', inputmode: 'numeric', min: 0, max: 5000, step: 1, value: previo[clave] || 0 }))),
             el('h3', {}, 'Técnica de desierto'),
-            ...Object.entries(TECNICAS).map(([clave, nombre]) => casilla(nombre, clave, false)),
+            ...Object.entries(TECNICAS).map(([clave, nombre]) => casilla(nombre, clave, Boolean(previo[clave]))),
             el('h3', {}, 'Seguimiento'),
-            casilla('Incluir en la muestra de conteos trimestrales', 'en_muestra', true),
+            casilla('Incluir en la muestra de conteos trimestrales', 'en_muestra', previo.en_muestra),
             estado,
-            el('div', { class: 'fila' }, enviar, boton('Cancelar', () => verLista())));
+            el('div', { class: 'fila' }, enviar, boton('Cancelar', () => sitio ? verSitio(sitio.id) : verLista())));
 
         const revisarTemporada = () => {
             const mes = Number(form.fecha.value.slice(5, 7));
@@ -378,10 +394,15 @@
         };
         form.fecha.addEventListener('change', revisarTemporada);
 
-        pintar(el('h2', {}, 'Registrar jornada'), form);
+        terminarUbicacion();
+        pintar(el('h2', {}, sitio ? 'Corregir jornada' : 'Registrar jornada'), form);
         revisarTemporada();
         window.eligiendoUbicacion = { mostrar: contenido => ubicacion.replaceChildren(contenido) };
         document.body.classList.add('eligiendo');
+        if (sitio) {
+            fijarUbicacion(sitio.lat, sitio.lng);
+            return;
+        }
         window.eligiendoUbicacion.mostrar(pedirUbicacion('Toca el mapa donde se plantó.'));
         minimizarPanel(true);
     }
@@ -440,7 +461,7 @@
         return colonia ? colonia.properties.nombre : null;
     }
 
-    async function guardarSitio(form, estado) {
+    async function guardarSitio(form, estado, anterior) {
         const punto = window.eligiendoUbicacion && window.eligiendoUbicacion.punto;
         const sitio = { nombre: form.nombre.value.trim(), fecha: form.fecha.value, comite: form.comite.value.trim(), en_muestra: form.en_muestra.checked };
         Object.keys(ESPECIES).forEach(clave => { sitio[clave] = Number(form[clave].value) || 0; });
@@ -451,11 +472,14 @@
             return estado.replaceChildren(aviso('Escribe cuántos árboles se plantaron de al menos una especie.', 'error'));
         }
 
-        const { data, error } = await db.from('sitios').insert({ ...sitio, ...punto }).select('id').single();
+        const tabla = db.from('sitios');
+        const { data, error } = await (anterior
+            ? tabla.update({ ...sitio, ...punto }).eq('id', anterior.id)
+            : tabla.insert({ ...sitio, ...punto })).select('id').single();
         if (error) return estado.replaceChildren(aviso(mensajeError(error), 'error'));
         terminarUbicacion();
         await cargarSitios();
-        verSitio(data.id, 'Jornada registrada.');
+        verSitio(data.id, anterior ? 'Cambios guardados.' : 'Jornada registrada.');
     }
 
     // ---------- Ficha del sitio ----------
@@ -470,6 +494,7 @@
         const pct = supervivencia(sitio);
         const tecnicas = Object.keys(TECNICAS).filter(clave => sitio[clave]).map(clave => TECNICAS[clave]);
         const reportes = el('div', {}, el('p', { class: 'nota' }, 'Cargando reportes...'));
+        const conteo = miembro && el('div', {}, formularioConteo(sitio));
 
         const vistaActual = pintar(
             boton('← Todos los sitios', () => verLista(), 'enlace'),
@@ -480,25 +505,50 @@
                 el('div', {}, el('strong', {}, String(sitio.arboles)), 'plantados'),
                 el('div', {}, el('strong', {}, sitio.conteos.length ? String(sitio.conteos[0].vivos) : '—'), 'vivos'),
                 el('div', {}, el('strong', {}, pct === null ? '—' : `${pct} %`), `supervivencia (meta ${META_SUPERVIVENCIA} %)`)),
-            el('div', { class: 'fila' }, boton('Reportar cómo está', () => abrirChat(sitio), 'primario')),
+            el('div', { class: 'fila' }, boton('Reportar cómo está', () => abrirChat(sitio), 'primario'), botonCompartir(sitio)),
+            puedeCorregir(sitio) && accionesSitio(sitio),
             el('h3', {}, 'Especies'),
             el('p', {}, Object.keys(ESPECIES).filter(c => sitio[c]).map(c => `${ESPECIES[c]}: ${sitio[c]}`).join(' · ')),
             el('p', { class: 'nota' }, tecnicas.length ? `Técnica: ${tecnicas.join(', ').toLowerCase()}.` : 'Sin técnica de desierto registrada.'),
             el('h3', {}, 'Conteos'),
             sitio.conteos.length
                 ? el('table', { class: 'tabla' },
-                    el('thead', {}, el('tr', {}, el('th', {}, 'Fecha'), el('th', {}, 'Vivos'), el('th', {}, 'Supervivencia'))),
+                    el('thead', {}, el('tr', {}, el('th', {}, 'Fecha'), el('th', {}, 'Vivos'), el('th', {}, 'Supervivencia'), miembro && el('th', {}, 'Acciones'))),
                     el('tbody', {}, ...sitio.conteos.map(c => el('tr', {}, el('td', {}, fechaLarga(c.fecha)), el('td', {}, String(c.vivos)),
-                        el('td', {}, `${Math.round(c.vivos / sitio.arboles * 100)} %`)))))
+                        el('td', {}, `${Math.round(c.vivos / sitio.arboles * 100)} %`),
+                        miembro && el('td', {}, ...accionesConteo(sitio, c, conteo))))))
                 : el('p', { class: 'nota' }, 'Todavía no hay conteos.'),
             proximoConteo(sitio),
-            miembro && formularioConteo(sitio),
+            conteo,
             el('h3', {}, 'Reportes de vecinos'),
             reportes
         );
 
         const nodos = await cargarReportes(sitio);
         if (vista === vistaActual) reportes.replaceChildren(...nodos);
+    }
+
+    // Quien abra el enlace llega directo al chat de este sitio. Sirve para grupos vecinales y carteles con QR.
+    function botonCompartir(sitio) {
+        const url = `${window.location.origin}/?reportar=${sitio.id}`;
+        const compartir = boton('Compartir enlace', async () => {
+            if (navigator.share) {
+                try {
+                    await navigator.share({ title: sitio.nombre, text: `¿Cómo están los árboles de ${sitio.nombre}? Repórtalo aquí:`, url });
+                } catch (e) {
+                    // La persona cerró el menú de compartir.
+                }
+                return;
+            }
+            try {
+                await navigator.clipboard.writeText(url);
+                compartir.textContent = 'Enlace copiado';
+                setTimeout(() => { compartir.textContent = 'Compartir enlace'; }, 2500);
+            } catch (e) {
+                window.prompt('Copia este enlace:', url);
+            }
+        });
+        return compartir;
     }
 
     function proximoConteo(sitio) {
@@ -511,22 +561,60 @@
             : el('p', { class: 'nota' }, `Próximo conteo: ${fechaLarga(toca)}.`);
     }
 
-    function formularioConteo(sitio) {
+    function accionesSitio(sitio) {
+        const borrar = esCoordinador() && boton('Borrar', () => {
+            if (!window.confirm(`¿Borrar "${sitio.nombre}" con todos sus conteos, reportes y fotos? No se puede deshacer.`)) return;
+            conEspera(borrar, async () => {
+                const { data, error: fallo } = await db.from('reportes').select('foto_path').eq('sitio_id', sitio.id);
+                if (fallo) return window.alert(mensajeError(fallo));
+                const fotos = data.map(r => r.foto_path).filter(Boolean);
+                const { error } = await db.from('sitios').delete().eq('id', sitio.id);
+                if (error) return window.alert(mensajeError(error));
+                if (fotos.length) await db.storage.from('reportes').remove(fotos);
+                await cargarSitios();
+                verLista('Sitio borrado.');
+            });
+        }, 'peligro');
+        return el('div', { class: 'fila' }, boton('Corregir datos', () => verFormulario(sitio)), borrar);
+    }
+
+    function accionesConteo(sitio, conteo, lugar) {
+        const corregir = puedeCorregir(conteo) && boton('Corregir', () => {
+            lugar.replaceChildren(formularioConteo(sitio, conteo));
+            lugar.querySelector('[name=vivos]').focus();
+        }, 'enlace');
+        const borrar = esCoordinador() && boton('Borrar', () => {
+            if (!window.confirm(`¿Borrar el conteo del ${fechaLarga(conteo.fecha)}? No se puede deshacer.`)) return;
+            conEspera(borrar, async () => {
+                const { error } = await db.from('conteos').delete().eq('id', conteo.id);
+                if (error) return window.alert(mensajeError(error));
+                await cargarSitios();
+                verSitio(sitio.id, 'Conteo borrado.');
+            });
+        }, 'enlace');
+        return [corregir, borrar].filter(Boolean).flatMap(b => [b, ' ']);
+    }
+
+    function formularioConteo(sitio, anterior) {
         const estado = el('div');
-        const enviar = el('button', { type: 'submit', class: 'btn' }, 'Guardar conteo');
+        const enviar = el('button', { type: 'submit', class: 'btn' }, anterior ? 'Guardar corrección' : 'Guardar conteo');
         const form = el('form', { onsubmit: evento => {
             evento.preventDefault();
             conEspera(enviar, async () => {
-                const { error } = await db.from('conteos').insert({ sitio_id: sitio.id, fecha: form.fecha.value, vivos: Number(form.vivos.value) });
+                const datos = { fecha: form.fecha.value, vivos: Number(form.vivos.value) };
+                const { error } = await (anterior
+                    ? db.from('conteos').update(datos).eq('id', anterior.id)
+                    : db.from('conteos').insert({ sitio_id: sitio.id, ...datos }));
                 if (error) return estado.replaceChildren(aviso(mensajeError(error), 'error'));
                 await cargarSitios();
-                verSitio(sitio.id, 'Conteo guardado.');
+                verSitio(sitio.id, anterior ? 'Conteo corregido.' : 'Conteo guardado.');
             });
         } },
             el('div', { class: 'dos' },
-                campo('Fecha del conteo', { name: 'fecha', type: 'date', required: true, min: sitio.fecha, max: hoy(), value: hoy() }),
-                campo(`Árboles vivos (de ${sitio.arboles})`, { name: 'vivos', type: 'number', inputmode: 'numeric', required: true, min: 0, max: sitio.arboles, step: 1 })),
-            estado, enviar);
+                campo('Fecha del conteo', { name: 'fecha', type: 'date', required: true, min: sitio.fecha, max: hoy(), value: anterior ? anterior.fecha : hoy() }),
+                campo(`Árboles vivos (de ${sitio.arboles})`, { name: 'vivos', type: 'number', inputmode: 'numeric', required: true, min: 0, max: sitio.arboles, step: 1, value: anterior ? anterior.vivos : '' })),
+            estado,
+            el('div', { class: 'fila' }, enviar, anterior && boton('Cancelar', () => verSitio(sitio.id))));
         return form;
     }
 
@@ -708,6 +796,7 @@
         get db() { return db; },
         get usuario() { return usuario; },
         get miembro() { return miembro; },
+        get sitios() { return sitios; },
         async recargarMiembro() {
             const { data } = await db.auth.getSession();
             await cargarMiembro(data.session);

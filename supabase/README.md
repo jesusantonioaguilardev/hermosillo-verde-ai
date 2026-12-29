@@ -78,9 +78,8 @@ En `js/config.js` van la URL del proyecto y la clave pública ("anon" o "publish
 | Ver nombre, comité y foto del equipo | No | Sí | Sí |
 | Editar su propio perfil, menos el rol | No | Sí | Sí |
 | Cambiar roles y quitar miembros | No | No | Sí |
-| Borrar sitios y conteos | No | No | Sí |
-
-Corregir o borrar un sitio o un conteo todavía no tiene pantalla: se hace en **Table Editor**.
+| Corregir los sitios y conteos propios | No | Sí | Sí |
+| Corregir los ajenos y borrar | No | No | Sí |
 
 Quitar a alguien del comité corta su acceso al instante, pero su cuenta sigue existiendo. Para borrarla, hazlo en **Authentication > Users**.
 
@@ -89,7 +88,7 @@ Quitar a alguien del comité corta su acceso al instante, pero su cuenta sigue e
 - Un reporte y su foto no se ven en público hasta que alguien del comité los publica.
 - Las fotos se reducen antes de subirse y pierden sus metadatos, incluida la ubicación del celular.
 - Cada sitio acepta hasta 20 reportes por hora, para frenar el abuso.
-- Para un cartel con QR en el sitio, usa la dirección de la página con `?reportar=ID_DEL_SITIO` al final. El ID está en la tabla `sitios`.
+- Para un cartel con QR, abre la ficha del sitio, pulsa **Compartir enlace** y pega el enlace en cualquier generador de códigos QR.
 
 ## Opcional: correos con Gmail
 

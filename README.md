@@ -58,11 +58,30 @@ css/style.css              estilos
 js/app.js                  mapa, cálculos y diagnóstico
 js/sitios.js               sitios, conteos y reportes vecinales
 js/perfil.js               perfil, equipo y contraseña inicial
+js/datos.js                descarga de datos abiertos
 js/config.js               claves de OpenWeatherMap y Supabase
 js/redirigir.js            manda la dirección vieja de GitHub Pages a la de Vercel
 supabase/schema.sql        tablas y permisos
+metodologia.html           fórmulas, fuentes y límites
 privacidad.html            aviso de privacidad
 img/google.svg             logotipo del botón de Google
+vendor/                    Leaflet, Font Awesome y cliente de Supabase, con su versión en el nombre
 vercel.json                cabeceras de seguridad de la página publicada
 data/colonias_hermosillo.js  colonias en GeoJSON
 ```
+
+## Pruebas
+
+```
+cd tests
+npm install
+npm test
+```
+
+Corren `supabase/schema.sql` en un Postgres en memoria y comprueban qué puede hacer cada rol. GitHub las ejecuta en cada pull request.
+## Licencia
+
+- **Código:** [MIT](LICENSE).
+- **Datos** de sitios y conteos, y diagnósticos por colonia: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.es). Se pueden usar citando a Hermosillo Verde.
+- La población y las viviendas vienen del Censo 2020 de INEGI y siguen sus [términos de libre uso](https://www.inegi.org.mx/inegi/terminos.html). El mapa base es de OpenStreetMap.
+- Las fotos de los reportes no están incluidas en la licencia.

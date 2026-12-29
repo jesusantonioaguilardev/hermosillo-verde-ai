@@ -70,6 +70,7 @@
         const cambiar = boton(yo.foto_path ? 'Cambiar foto' : 'Agregar foto', () => archivo.click());
         const quitar = yo.foto_path && boton('Quitar foto', () => P.conEspera(quitar, () => cambiarFoto(yo, null)));
 
+        const limpieza = el('div');
         const vista = P.pintarCuenta(
             boton('← Todos los sitios', () => P.verLista(), 'enlace'),
             el('h2', {}, 'Mi perfil'),
@@ -80,6 +81,7 @@
             form,
             el('h3', {}, 'Equipo'),
             equipo,
+            limpieza,
             yo.rol === 'coordinador' && boton('Ver bitácora de cambios', verBitacora),
             el('h3', {}, 'Tus datos'),
             el('div', { class: 'fila' }, boton('Descargar mis datos', descargarDatos), boton('Borrar mi cuenta', verBorrarCuenta, 'peligro')),
@@ -94,7 +96,25 @@
         if (!P.sigueEn(vista)) return;
         ponerFoto(avatarPropio, fotos[yo.foto_path]);
         equipo.replaceChildren(...data.map(m => filaMiembro(m, yo, fotos[m.foto_path])));
+        if (yo.rol === 'coordinador') ofrecerLimpieza(limpieza);
     };
+
+    // Fotos que se subieron sin terminar el reporte, o que quedaron de una cuenta borrada.
+    async function ofrecerLimpieza(nodo) {
+        const { data, error } = await P.db.rpc('fotos_sin_uso');
+        if (error || !data.length) return;
+        const cuantas = data.length === 1 ? '1 foto que ya no usa nadie' : `${data.length} fotos que ya no usa nadie`;
+        const borrar = boton('Borrarlas', () => P.conEspera(borrar, async () => {
+            for (const bucket of ['reportes', 'perfiles']) {
+                const rutas = data.filter(f => f.bucket === bucket).map(f => f.ruta);
+                if (!rutas.length) continue;
+                const { error: fallo } = await P.db.storage.from(bucket).remove(rutas);
+                if (fallo) return window.alert('No se pudieron borrar todas. Intenta de nuevo.');
+            }
+            P.verPerfil('Fotos sin uso borradas.');
+        }), 'peligro');
+        nodo.replaceChildren(el('h3', {}, 'Limpieza'), el('p', { class: 'nota' }, `Hay ${cuantas}: reportes sin terminar o cuentas borradas.`), borrar);
+    }
 
     function avatar(miembro, clase = '') {
         const iniciales = miembro.nombre.trim().split(/\s+/).slice(0, 2).map(p => [...p][0].toUpperCase()).join('');
