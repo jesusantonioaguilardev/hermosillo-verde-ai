@@ -14,17 +14,16 @@
         <p>Cada colonia se compara con datos medidos: población de INEGI, vegetación y temperatura de superficie vistas desde satélite. Las cifras sirven para comparar colonias y decidir dónde empezar; antes de plantar hay que revisar cada calle.</p>
 
         <h2>Colonias y población</h2>
-        <p>INEGI no publica límites oficiales de colonias. El mapa los arma con sus 16,483 manzanas de Hermosillo (Marco Geoestadístico, diciembre de 2025) y el nombre de colonia que anota en cada negocio de su directorio (DENUE, noviembre de 2026).</p>
+        <p>Los límites y nombres son los del mapa de colonias de CONAPO, que usa para su índice de marginación 2020. Aquí hay 639 colonias.</p>
         <ul>
-            <li>En las manzanas con negocios, el nombre es directo. Ahí vive 65 % de la población.</li>
-            <li>En las demás se toma el de las manzanas vecinas. Al probarlo con manzanas conocidas, acierta 87 % de las veces.</li>
-            <li>Los fraccionamientos que no aparecen en el directorio conservan el nombre que ya tenía el mapa.</li>
-            <li>Diez zonas de la orilla, casi sin habitantes, quedaron sin nombre.</li>
+            <li>La población, las viviendas y las edades se suman de las manzanas de INEGI (Censo 2020) que caen dentro de cada colonia: 853,579 personas.</li>
+            <li>Las manzanas que ese mapa deja fuera se unieron a la colonia más cercana, hasta 400 metros. Unas 1,100 personas quedan más lejos y no aparecen.</li>
+            <li>Varias colonias comparten nombre; se distinguen por su código postal.</li>
         </ul>
-        <p>Por eso un límite puede no coincidir con el que usan los vecinos. El mapa cubre 96.5 % de la mancha urbana. Población, viviendas y edades vienen del Censo 2020.</p>
+        <p>El mapa es de 2020, así que faltan fraccionamientos nuevos, y un límite puede no coincidir con el que usan los vecinos. Algunas zonas son cerros o baldíos y así aparecen en la fuente.</p>
 
         <h2>Temperatura de superficie</h2>
-        <p>Es qué tan calientes están el piso, los techos y el asfalto, no lo que marca un termómetro a la sombra. Es el promedio de 8 pasadas de Landsat 8 y 9 entre junio y agosto de 2026, cerca de las 10:50 de la mañana. La ciudad promedió 52.4 °C.</p>
+        <p>Es qué tan calientes están el piso, los techos y el asfalto, no lo que marca un termómetro a la sombra. Es el promedio de 8 pasadas de Landsat 8 y 9 entre junio y agosto de 2026, cerca de las 10:50 de la mañana. La ciudad promedió 52.2 °C.</p>
         <p>El color compara cada colonia con ese promedio: <strong>crítica</strong> si está 1 °C o más por encima, <strong>moderada</strong> si está 1 °C o más por debajo y <strong>alta</strong> en medio. En colonias de pocas manzanas el dato es menos preciso, porque el sensor ve cuadros de unos 100 metros.</p>
 
         <h2>Vegetación</h2>
@@ -53,12 +52,14 @@
 
         <h2>Fuentes</h2>
         <ul>
-            <li>INEGI: <a href="https://www.inegi.org.mx/temas/mg/">Marco Geoestadístico</a>, <a href="https://www.inegi.org.mx/app/descarga/?ti=6">DENUE</a> y <a href="https://www.inegi.org.mx/programas/ccpv/2020/">Censo 2020</a>.</li>
+            <li>CONAPO: <a href="https://www.gob.mx/conapo/documentos/indices-de-marginacion-2020-284372">Índice de marginación urbana por colonia 2020</a> y su cartografía.</li>
+            <li>INEGI: <a href="https://www.inegi.org.mx/temas/mg/">Marco Geoestadístico</a> y <a href="https://www.inegi.org.mx/programas/ccpv/2020/">Censo 2020</a>.</li>
             <li>López González, Navarro Navarro, Díaz Caravantes y Navarro Estupiñán (2021). Cobertura vegetal y la distribución de islas de calor/oasis urbanos en Hermosillo, Sonora. <a href="https://doi.org/10.33679/rfn.v1i1.2088">Frontera Norte 33</a>.</li>
             <li>Bernal Grijalva, Navarro Navarro y Moreno Vázquez (2019). Adopción de especies nativas en la gestión de espacios verdes públicos sostenibles. <a href="https://doi.org/10.33679/rfn.v1i1.2049">Frontera Norte 31</a>.</li>
             <li>Ortega-Rosas y col. (2020). <a href="https://doi.org/10.1007/s11252-020-00982-8">Urban Ecosystems</a>.</li>
             <li>Landsat 8 y 9: USGS y NASA. Contiene datos modificados de Copernicus Sentinel de 2017 y 2026. Clima del momento: OpenWeatherMap. Mapa base: OpenStreetMap.</li>
         </ul>
+        <p>Los programas que generan estos datos son públicos y están en la carpeta <a href="https://github.com/jesusantonioaguilardev/hermosillo-verde-ai/tree/master/herramientas">herramientas</a> del proyecto.</p>
         <p>Para ver la temperatura por calle, consulta Cool Cities Lab, de WRI con el IMPLAN.</p>
     </main>
 </body>

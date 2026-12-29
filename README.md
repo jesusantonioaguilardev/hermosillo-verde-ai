@@ -2,7 +2,7 @@
 
 Simulador de reforestación urbana para Hermosillo. **Demo en línea:** https://hermosillo-verde-ai.vercel.app/.
 
-Muestra en un mapa 626 colonias de la ciudad, compara qué tan caliente está cada una y sugiere cuántos árboles nativos plantar y de qué especies.
+Muestra en un mapa 639 colonias de la ciudad, compara qué tan caliente está cada una y sugiere cuántos árboles nativos plantar y de qué especies.
 
 ## Cómo correrlo
 
@@ -40,7 +40,7 @@ Las fórmulas, fuentes y límites están en [metodologia.html](metodologia.html)
 | Dato | Fuente |
 |---|---|
 | Manzanas, población, viviendas y edades | INEGI: Marco Geoestadístico 2025 y Censo 2020 |
-| Nombre de las colonias | INEGI: DENUE, noviembre de 2026 |
+| Límites y nombres de las colonias | CONAPO, 2020 |
 | Temperatura de superficie | Landsat 8 y 9, junio a agosto de 2026 |
 | Vegetación | Sentinel-2, mayo y junio de 2026 |
 | Temperatura del aire en vivo | OpenWeatherMap; solo informativa |
@@ -64,6 +64,7 @@ img/google.svg             logotipo del botón de Google
 vendor/                    Leaflet, Font Awesome y cliente de Supabase, con su versión en el nombre
 vercel.json                cabeceras de seguridad de la página publicada
 data/colonias_hermosillo.js  colonias en GeoJSON
+herramientas/              programas que generan los datos del mapa
 ```
 
 ## Pruebas
@@ -79,5 +80,5 @@ Corren `supabase/schema.sql` en un Postgres en memoria y comprueban qué puede h
 
 - **Código:** [MIT](LICENSE).
 - **Datos** de sitios y conteos, y diagnósticos por colonia: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.es). Se pueden usar citando a Hermosillo Verde.
-- La población y las viviendas vienen del INEGI y siguen sus [términos de libre uso](https://www.inegi.org.mx/inegi/terminos.html). El mapa base es de OpenStreetMap.
+- Los límites de las colonias son de CONAPO. La población y las viviendas son de INEGI y siguen sus [términos de libre uso](https://www.inegi.org.mx/inegi/terminos.html). El mapa base es de OpenStreetMap.
 - Las fotos de los reportes no están incluidas en la licencia.
