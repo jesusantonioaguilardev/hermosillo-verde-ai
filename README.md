@@ -66,3 +66,13 @@ img/google.svg             logotipo del botón de Google
 vercel.json                cabeceras de seguridad de la página publicada
 data/colonias_hermosillo.js  colonias en GeoJSON
 ```
+
+## Pruebas
+
+```
+cd tests
+npm install
+npm test
+```
+
+Corren `supabase/schema.sql` en un Postgres en memoria y comprueban qué puede hacer cada rol. GitHub las ejecuta en cada pull request.
