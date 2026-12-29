@@ -57,7 +57,10 @@ index.html                 página
 css/style.css              estilos
 js/app.js                  mapa, cálculos y diagnóstico
 js/sitios.js               sitios, conteos y reportes vecinales
+js/perfil.js               perfil, equipo y contraseña inicial
 js/config.js               claves de OpenWeatherMap y Supabase
 supabase/schema.sql        tablas y permisos
+privacidad.html            aviso de privacidad
+vercel.json                cabeceras de seguridad de la página publicada
 data/colonias_hermosillo.js  colonias en GeoJSON
 ```
