@@ -1,7 +1,6 @@
 const CONFIG = {
     apiKey: window.OPENWEATHER_API_KEY || '',
     ciudad: "Hermosillo,MX",
-    temperaturaVerano: 43,
     coordenadas: { lat: 29.0892, lng: -110.9613 },
     zoomInicial: 12,
     intervaloClimaMs: 600000,
@@ -10,29 +9,25 @@ const CONFIG = {
         alta: '#f77f00',
         moderada: '#fcbf49'
     },
-    especies: {
-        critica: "Mezquite (Prosopis velutina) y Palo verde (Parkinsonia florida)",
-        alta: "Palo verde (Parkinsonia florida) y Palo fierro (Olneya tesota)",
-        moderada: "Palo fierro (Olneya tesota) y Torote (Bursera microphylla)"
-    },
-    fraccionPlantable: {
-        critica: 0.20,
-        alta: 0.14,
-        moderada: 0.08
-    },
+    // Diferencia en °C contra el promedio de superficie de la ciudad
+    umbralCritica: 1,
+    umbralAlta: -1,
+    // Fuentes y límites de estas cifras: metodologia.html
+    metaVegetacionPct: 14,
     areaCopaArbolM2: 28.27,
-    // López González y col. (2021): 10 % más de vegetación se asocia con 1.1 °C menos en superficie
-    reduccionPorPunto: 1.1 / 10,
-    umbralCritica: 44,
-    umbralAlta: 41
+    supervivencia: 0.8,
+    superficiePorPunto: 0.1125,
+    airePorPunto: 0.04,
+    metrosPorArbolEnBanqueta: 16,
+    especies: ['Mezquite (Prosopis velutina)', 'Palo verde (Parkinsonia florida)', 'Palo fierro (Olneya tesota)', 'Torote (Bursera microphylla)']
 };
+
+const NOMBRE_SEVERIDAD = { critica: 'Crítica', alta: 'Alta', moderada: 'Moderada' };
 
 let mapa = null;
 let capaColonias = null;
 let sectorSeleccionado = null;
-let temperaturaBase = 40.0;
-let estadoClima = 'local';
-let modoVerano = new URLSearchParams(window.location.search).has('verano');
+let temperaturaAire = null;
 let touchStartY = 0;
 let touchMoveY = 0;
 
@@ -40,6 +35,7 @@ document.addEventListener('DOMContentLoaded', function () {
     inicializarMapa();
     configurarEventos();
     mostrarSpinner();
+    cargarCapaColonias();
     cargarClimaReal();
     inicializarGestosMovil();
     setInterval(cargarClimaReal, CONFIG.intervaloClimaMs);
@@ -57,39 +53,26 @@ function inicializarMapa() {
     }).addTo(mapa);
 }
 
+// El clima en vivo es solo informativo: el mapa usa mediciones de satélite que no cambian con la hora.
 function cargarClimaReal() {
-    if (!CONFIG.apiKey) {
-        actualizarEstadoAPI('local', temperaturaBase);
-        if (!capaColonias) cargarCapaColonias();
-        return;
-    }
+    if (!CONFIG.apiKey) return mostrarClima();
 
-    const url = `https://api.openweathermap.org/data/2.5/weather?q=${CONFIG.ciudad}&units=metric&appid=${CONFIG.apiKey}`;
-
-    fetch(url)
+    fetch(`https://api.openweathermap.org/data/2.5/weather?q=${CONFIG.ciudad}&units=metric&appid=${CONFIG.apiKey}`)
         .then(respuesta => {
             if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
             return respuesta.json();
         })
         .then(datos => {
-            if (datos.main && typeof datos.main.temp === 'number') {
-                temperaturaBase = Math.round(datos.main.temp * 10) / 10;
-                actualizarEstadoAPI('conectado', temperaturaBase);
-            } else {
-                throw new Error('Respuesta sin temperatura');
-            }
-            if (!capaColonias) cargarCapaColonias();
-            else actualizarEstilosColonias();
+            if (!datos.main || typeof datos.main.temp !== 'number') throw new Error('Respuesta sin temperatura');
+            temperaturaAire = Math.round(datos.main.temp * 10) / 10;
         })
-        .catch(() => {
-            actualizarEstadoAPI('local', temperaturaBase);
-            if (!capaColonias) cargarCapaColonias();
-        });
+        .catch(() => { temperaturaAire = null; })
+        .finally(mostrarClima);
 }
 
 function cargarCapaColonias() {
     if (typeof COLONIAS_HERMOSILLO === 'undefined') {
-        actualizarEstadoAPI('error', temperaturaBase);
+        document.getElementById('instruction').textContent = 'No se pudieron cargar las colonias. Recarga la página.';
         ocultarSpinner();
         return;
     }
@@ -102,50 +85,24 @@ function cargarCapaColonias() {
     ocultarSpinner();
 }
 
-function actualizarEstilosColonias() {
-    if (!capaColonias) return;
-    capaColonias.eachLayer(layer => {
-        if (layer === sectorSeleccionado) return;
-        layer.setStyle(estiloColonia(layer.feature));
-    });
+// Cuánto más caliente (o fresca) está la superficie de la colonia que la de la ciudad.
+function diferenciaTermica(props) {
+    return props.temp_superficie_c - COLONIAS_HERMOSILLO.ciudad.temp_superficie_c;
 }
 
-function ajusteIslaCalor(densidad) {
-    let ajuste = ((densidad - 5000) / 25000) * 3.0;
-    if (ajuste > 3.5) ajuste = 3.5;
-    if (ajuste < -1.0) ajuste = -1.0;
-    return ajuste;
-}
-
-function temperaturaReferencia() {
-    return modoVerano ? CONFIG.temperaturaVerano : temperaturaBase;
-}
-
-function calcularTemperaturaZona(props) {
-    return temperaturaReferencia() + ajusteIslaCalor(props.densidad_hab_km2);
-}
-
-function alternarVerano() {
-    modoVerano = !modoVerano;
-    cerrarDetalles();
-    actualizarEstilosColonias();
-    actualizarEstadoAPI(estadoClima, temperaturaBase);
-}
-
-function obtenerSeveridad(temp) {
-    if (temp > CONFIG.umbralCritica) return 'critica';
-    if (temp > CONFIG.umbralAlta) return 'alta';
+function obtenerSeveridad(diferencia) {
+    if (diferencia >= CONFIG.umbralCritica) return 'critica';
+    if (diferencia > CONFIG.umbralAlta) return 'alta';
     return 'moderada';
 }
 
-function obtenerColorTermico(temp) {
-    return CONFIG.colores[obtenerSeveridad(temp)];
+function obtenerColorTermico(diferencia) {
+    return CONFIG.colores[obtenerSeveridad(diferencia)];
 }
 
 function estiloColonia(feature) {
-    const temp = calcularTemperaturaZona(feature.properties);
     return {
-        fillColor: obtenerColorTermico(temp),
+        fillColor: obtenerColorTermico(diferenciaTermica(feature.properties)),
         weight: 1, // Más delgado
         opacity: 0.4, // Borde muy suave
         color: '#ffffff', // Borde blanco para que se fusione limpiamente
@@ -170,26 +127,61 @@ function procesarColonia(feature, layer) {
 }
 
 function calcularDiagnostico(props) {
-    const temp = calcularTemperaturaZona(props);
-    const severidad = obtenerSeveridad(temp);
-    const fraccion = CONFIG.fraccionPlantable[severidad];
-    const terrenoUtilizableM2 = props.terreno_utilizable_m2;
+    const diferencia = diferenciaTermica(props);
+    const areaM2 = props.area_ha * 10000;
 
-    const arboles = Math.round((terrenoUtilizableM2 * fraccion) / CONFIG.areaCopaArbolM2);
+    // Árboles adultos que faltan para llegar a la vegetación de referencia, y cuántos plantar contando los que no sobreviven.
+    const puntosFaltantes = Math.max(0, CONFIG.metaVegetacionPct - props.vegetacion_pct);
+    const arbolesVivos = Math.ceil(puntosFaltantes / 100 * areaM2 / CONFIG.areaCopaArbolM2);
+    const arboles = Math.ceil(arbolesVivos / CONFIG.supervivencia);
 
-    const puntosCobertura = (arboles * CONFIG.areaCopaArbolM2 / Math.max(props.area_m2, 1)) * 100;
-    const reduccion = puntosCobertura * CONFIG.reduccionPorPunto;
-
-    return { temp, severidad, arboles, reduccion };
+    return {
+        diferencia,
+        severidad: obtenerSeveridad(diferencia),
+        arbolesVivos,
+        arboles,
+        cabenEnBanqueta: Math.round(props.banqueta_m / CONFIG.metrosPorArbolEnBanqueta),
+        reduccion: puntosFaltantes * CONFIG.superficiePorPunto,
+        reduccionAire: puntosFaltantes * CONFIG.airePorPunto
+    };
 }
 
-function generarJustificacion(props, diagnostico) {
-    const plantillas = {
-        critica: `${props.nombre} presenta una isla de calor crítica (${diagnostico.temp.toFixed(1)}°C) con densidad de ${props.densidad_hab_km2.toLocaleString()} hab/km². De sus ${props.terreno_utilizable_ha} ha de terreno utilizable, se recomienda plantar ${diagnostico.arboles.toLocaleString()} árboles nativos para generar sombra y activar evapotranspiración.`,
-        alta: `${props.nombre} registra estrés térmico elevado (${diagnostico.temp.toFixed(1)}°C). Con ${props.terreno_utilizable_ha} ha de terreno utilizable disponible, ${diagnostico.arboles.toLocaleString()} árboles adaptados ayudarían a mitigar la radiación absorbida en calles y banquetas.`,
-        moderada: `${props.nombre} mantiene una temperatura moderada (${diagnostico.temp.toFixed(1)}°C). Se recomienda reforestación preventiva con ${diagnostico.arboles.toLocaleString()} árboles en su terreno utilizable (${props.terreno_utilizable_ha} ha) para fortalecer corredores verdes.`
-    };
-    return plantillas[diagnostico.severidad];
+function numero(valor) {
+    return valor.toLocaleString('es-MX');
+}
+
+function grados(valor) {
+    return valor < 0.05 ? 'menos de 0.1 °C' : `${valor.toFixed(1)} °C`;
+}
+
+function generarJustificacion(props, d) {
+    const { ciudad } = COLONIAS_HERMOSILLO;
+    const contraCiudad = Math.abs(d.diferencia) < 0.05 ? 'igual que el promedio de la ciudad'
+        : `${Math.abs(d.diferencia).toFixed(1)} °C ${d.diferencia > 0 ? 'más' : 'menos'} que el promedio de la ciudad`;
+    const partes = [
+        `En el ${ciudad.periodo}, la superficie de esta zona promedió ${props.temp_superficie_c.toFixed(1)} °C a media mañana, ${contraCiudad}.`
+    ];
+
+    if (d.arboles) {
+        partes.push(`Su vegetación cubre cerca de ${props.vegetacion_pct.toFixed(1)} %; la referencia es ${CONFIG.metaVegetacionPct} %, la de Tucson, en el mismo desierto.`);
+        partes.push(`Para alcanzarla faltan ${numero(d.arbolesVivos)} árboles adultos con copa de 6 m. Como la meta es que sobreviva 80 %, conviene plantar ${numero(d.arboles)}.`);
+        partes.push(d.arboles <= d.cabenEnBanqueta
+            ? `Podrían caber en sus banquetas (espacio para unos ${numero(d.cabenEnBanqueta)}).`
+            : `En sus banquetas caben unos ${numero(d.cabenEnBanqueta)}; el resto necesita parques, camellones, estacionamientos o lotes.`);
+        partes.push(`Ya adultos, se asocian con una baja de ${grados(d.reduccion)} en la superficie y de ${grados(d.reduccionAire)} en el aire, en promedio.`);
+    } else {
+        partes.push(`Su vegetación, cerca de ${props.vegetacion_pct.toFixed(1)} %, ya alcanza la referencia de ${CONFIG.metaVegetacionPct} %. Lo prioritario es conservar los árboles que tiene y reponer los que se pierdan.`);
+    }
+
+    if (props.menores_15_pct !== null && props.poblacion >= 50) {
+        partes.push(`Viven aquí ${numero(props.poblacion)} personas: ${Math.round(props.menores_15_pct)} % son menores de 15 años y ${Math.round(props.mayores_65_pct)} % tienen 65 o más, los grupos más vulnerables al calor.`);
+    }
+    return partes.join(' ');
+}
+
+function textoEspecies(arboles) {
+    const nombres = CONFIG.especies.join(', ');
+    return arboles >= 8 ? `Mezcla de ${nombres}: unos ${numero(Math.round(arboles / 4))} de cada una` : nombres;
 }
 
 function seleccionarColonia(layer, feature) {
@@ -202,7 +194,7 @@ function seleccionarColonia(layer, feature) {
 
     sectorSeleccionado = L.geoJSON(feature, {
         style: {
-            fillColor: obtenerColorTermico(calcularTemperaturaZona(props)),
+            fillColor: obtenerColorTermico(diferenciaTermica(props)),
             weight: 2.5,
             opacity: 1,
             color: '#000000',
@@ -211,7 +203,7 @@ function seleccionarColonia(layer, feature) {
     }).addTo(mapa);
 
     const diagnostico = calcularDiagnostico(props);
-    const especies = CONFIG.especies[diagnostico.severidad];
+    const especies = textoEspecies(diagnostico.arboles);
     const justificacion = generarJustificacion(props, diagnostico);
 
     document.getElementById('instruction').classList.add('hidden');
@@ -224,15 +216,16 @@ function seleccionarColonia(layer, feature) {
     }
 
     document.getElementById('colonia-name').textContent = props.nombre;
-    document.getElementById('colonia-temp').textContent = `${diagnostico.temp.toFixed(1)}°C`;
-    document.getElementById('ageb-code').textContent = props.num_agebs;
+    document.getElementById('colonia-temp').textContent = `${props.temp_superficie_c.toFixed(1)} °C`;
+    document.getElementById('colonia-diferencia').textContent = `${diagnostico.diferencia > 0 ? '+' : ''}${diagnostico.diferencia.toFixed(1)} °C · ${NOMBRE_SEVERIDAD[diagnostico.severidad]}`;
+    document.getElementById('vegetacion').textContent = `${props.vegetacion_pct.toFixed(1)} %`;
+    document.getElementById('viviendas').textContent = numero(props.viviendas);
     document.getElementById('area-total').textContent = `${props.area_ha.toLocaleString()} ha`;
     document.getElementById('poblacion-total').textContent = props.poblacion.toLocaleString();
     document.getElementById('densidad-total').textContent = `${props.densidad_hab_km2.toLocaleString()} hab/km²`;
-    document.getElementById('terreno-utilizable').textContent = `${props.terreno_utilizable_ha} ha (${props.terreno_utilizable_pct}%)`;
-    document.getElementById('tree-count').textContent = `${diagnostico.arboles.toLocaleString()} árboles`;
+    document.getElementById('tree-count').textContent = diagnostico.arboles ? `${numero(diagnostico.arboles)} árboles` : 'Conservar los que hay';
     document.getElementById('species-suggested').textContent = especies;
-    document.getElementById('temp-reduction').textContent = `-${diagnostico.reduccion.toFixed(1)}°C`;
+    document.getElementById('temp-reduction').textContent = diagnostico.arboles ? grados(diagnostico.reduccion) : 'Sin cambio';
 
     const txtJustificacion = document.getElementById('justificacion-tecnica') || document.getElementById('ai-rationale');
     if (txtJustificacion) {
@@ -263,31 +256,10 @@ function deshighlightAlHover(layer) {
     }
 }
 
-function actualizarEstadoAPI(estado, temperatura) {
-    estadoClima = estado;
-    const statusText = document.getElementById('api-status-text');
-    if (!statusText) return;
-
-    const btnVerano = document.getElementById('toggle-verano');
-    if (btnVerano) {
-        btnVerano.innerHTML = modoVerano
-            ? '<i class="fas fa-cloud-sun"></i> Volver al clima de hoy'
-            : `<i class="fas fa-sun"></i> Ver una tarde de julio (${CONFIG.temperaturaVerano}°C)`;
-    }
-
-    if (modoVerano) {
-        statusText.textContent = `Ejemplo: tarde de julio (${CONFIG.temperaturaVerano}°C en el aire)`;
-        statusText.style.color = '#b30322';
-    } else if (estado === 'conectado') {
-        statusText.textContent = `${temperatura}°C en el aire, en vivo`;
-        statusText.style.color = '#1c7468';
-    } else if (estado === 'error') {
-        statusText.textContent = 'Error al cargar datos';
-        statusText.style.color = '#b30322';
-    } else {
-        statusText.textContent = `${temperatura}°C en el aire (sin conexión, valor fijo)`;
-        statusText.style.color = '#9a4d00';
-    }
+function mostrarClima() {
+    document.getElementById('api-status-text').textContent = temperaturaAire === null
+        ? 'Sin datos del clima por ahora'
+        : `Aire en Hermosillo ahora: ${temperaturaAire} °C`;
 }
 
 function inicializarGestosMovil() {
@@ -404,9 +376,6 @@ function configurarEventos() {
         otra.click();
     });
 
-    const btnVerano = document.getElementById('toggle-verano');
-    if (btnVerano) btnVerano.addEventListener('click', alternarVerano);
-
     window.addEventListener('resize', () => {
         const sidebar = document.querySelector('.sidebar');
         if (sidebar && window.innerWidth > 768) {
@@ -448,13 +417,16 @@ function exportarDiagnostico() {
         area_ha: props.area_ha,
         poblacion: props.poblacion,
         densidad_hab_km2: props.densidad_hab_km2,
-        terreno_utilizable_ha: props.terreno_utilizable_ha,
-        terreno_utilizable_pct: props.terreno_utilizable_pct,
-        temperatura_del_aire_estimada: `${diagnostico.temp.toFixed(1)}°C`,
+        viviendas: props.viviendas,
+        vegetacion_pct: props.vegetacion_pct,
+        temperatura_superficie_c: props.temp_superficie_c,
+        diferencia_con_la_ciudad_c: Number(diagnostico.diferencia.toFixed(1)),
         severidad: diagnostico.severidad,
-        arboles_recomendados: diagnostico.arboles,
+        arboles_a_plantar: diagnostico.arboles,
+        arboles_adultos_necesarios: diagnostico.arbolesVivos,
         especies_recomendadas: especies,
-        reduccion_estimada_en_superficie: `${diagnostico.reduccion.toFixed(1)}°C`,
+        reduccion_superficie_c: Number(diagnostico.reduccion.toFixed(2)),
+        reduccion_aire_promedio_c: Number(diagnostico.reduccionAire.toFixed(2)),
         justificacion_tecnica: justificacion
     };
 

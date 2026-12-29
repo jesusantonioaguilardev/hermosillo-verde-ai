@@ -11,42 +11,53 @@
     <main>
         <p><a href="index.html">← Volver al mapa</a></p>
         <h1>Cómo se calcula</h1>
-        <p>Hermosillo Verde estima dónde conviene plantar y da seguimiento a lo que se planta. Son estimaciones para comparar colonias, no mediciones en cada calle.</p>
+        <p>Cada colonia se compara con datos medidos: población de INEGI, vegetación y temperatura de superficie vistas desde satélite. Las cifras sirven para comparar colonias y decidir dónde empezar; antes de plantar hay que revisar cada calle.</p>
 
-        <h2>Dos temperaturas distintas</h2>
+        <h2>Colonias y población</h2>
+        <p>INEGI no publica límites oficiales de colonias. El mapa los arma con sus 16,483 manzanas de Hermosillo (Marco Geoestadístico, diciembre de 2025) y el nombre de colonia que anota en cada negocio de su directorio (DENUE, noviembre de 2026).</p>
         <ul>
-            <li><strong>Temperatura del aire:</strong> la que marca un termómetro a la sombra. Es la que usa el mapa. Viene de OpenWeatherMap para toda la ciudad y se actualiza cada 10 minutos.</li>
-            <li><strong>Temperatura de superficie:</strong> qué tan caliente está el piso, el techo o el asfalto. La miden los satélites y puede ser mucho más alta que la del aire. Aquí solo se usa para estimar la reducción por plantar.</li>
+            <li>En las manzanas con negocios, el nombre es directo. Ahí vive 65 % de la población.</li>
+            <li>En las demás se toma el de las manzanas vecinas. Al probarlo con manzanas conocidas, acierta 87 % de las veces.</li>
+            <li>Los fraccionamientos que no aparecen en el directorio conservan el nombre que ya tenía el mapa.</li>
+            <li>Diez zonas de la orilla, casi sin habitantes, quedaron sin nombre.</li>
         </ul>
+        <p>Por eso un límite puede no coincidir con el que usan los vecinos. El mapa cubre 96.5 % de la mancha urbana. Población, viviendas y edades vienen del Censo 2020.</p>
 
-        <h2>Temperatura de cada colonia</h2>
-        <p><strong>Temperatura del aire de la ciudad + ajuste por densidad de población.</strong> El ajuste va de −0.6 a +3.5 °C: a más habitantes por km², más construcción y más calor. No hay un sensor en cada colonia.</p>
-        <p>El botón "Ver una tarde de julio" usa 43 °C como ejemplo de una tarde calurosa. No es un registro oficial.</p>
+        <h2>Temperatura de superficie</h2>
+        <p>Es qué tan calientes están el piso, los techos y el asfalto, no lo que marca un termómetro a la sombra. Es el promedio de 8 pasadas de Landsat 8 y 9 entre junio y agosto de 2026, cerca de las 10:50 de la mañana. La ciudad promedió 52.4 °C.</p>
+        <p>El color compara cada colonia con ese promedio: <strong>crítica</strong> si está 1 °C o más por encima, <strong>moderada</strong> si está 1 °C o más por debajo y <strong>alta</strong> en medio. En colonias de pocas manzanas el dato es menos preciso, porque el sensor ve cuadros de unos 100 metros.</p>
 
-        <h2>Severidad</h2>
-        <ul>
-            <li><strong>Crítica:</strong> más de 44 °C.</li>
-            <li><strong>Alta:</strong> más de 41 y hasta 44 °C.</li>
-            <li><strong>Moderada:</strong> hasta 41 °C.</li>
-        </ul>
-        <p>Los límites son fijos, por eso en invierno casi todo el mapa sale en moderada.</p>
+        <h2>Vegetación</h2>
+        <p>Sale del índice NDVI de Sentinel-2, de mayo y junio de 2026, en temporada seca, cuando casi todo lo verde son árboles. Se convierte a porcentaje con la ecuación de López González y colaboradores (2021), hecha para Hermosillo:</p>
+        <p><strong>Vegetación = 1.456 × F<sup>1.012</sup>, con F = [(NDVI + 0.22) ÷ 1.093]²</strong></p>
+        <p>El estudio no publica los límites del NDVI (−0.22 y 0.873), así que se ajustaron con la misma escena de 2017 que usó. Con ellos la media por manzana sale en 12.2 %, contra 11.9 % del estudio. Los valores muy bajos son los menos precisos.</p>
 
         <h2>Árboles a plantar</h2>
-        <p><strong>Terreno utilizable × parte que se plantaría ÷ 28.27 m² por árbol.</strong> Se planta el 20 % del terreno en las colonias críticas, el 14 % en las altas y el 8 % en las moderadas. 28.27 m² es la copa de un árbol adulto de 6 m de diámetro. Antes de plantar hay que confirmar el espacio en campo.</p>
+        <p><strong>Árboles adultos = (14 % − vegetación actual) × área de la colonia ÷ 28.27 m²</strong><br><strong>Árboles a plantar = árboles adultos ÷ 0.8</strong></p>
+        <ul>
+            <li><strong>14 %</strong> es la cobertura de Tucson, ciudad del mismo desierto (Nowak y col., 1996, citado en el estudio). Es una referencia elegida para este proyecto, no una norma.</li>
+            <li><strong>28.27 m²</strong> es una copa de 3 m de radio, la medida que Bernal Grijalva y colaboradores (2019) usan para un árbol promedio en Hermosillo.</li>
+            <li><strong>0.8</strong> es la meta del proyecto: que sobreviva 80 %.</li>
+        </ul>
+        <p>El espacio en banquetas se estima con el contorno real de las manzanas: un árbol cada 8 metros en la mitad de la banqueta, para dejar libres cocheras, postes y esquinas. Esa separación es un supuesto.</p>
 
-        <h2>Reducción estimada en superficie</h2>
-        <p><strong>Cobertura que suman los árboles × 0.11 °C por cada punto porcentual.</strong> Se basa en López González y colaboradores (2021): en Hermosillo, 10 % más de vegetación se asocia con 1.1 °C menos de temperatura de superficie.</p>
-        <p>Es una asociación, no un efecto garantizado. Supone árboles ya adultos y no dice cuánto bajaría la temperatura del aire.</p>
+        <h2>Reducción de temperatura</h2>
+        <ul>
+            <li><strong>Superficie: 0.1125 °C menos por cada punto de vegetación.</strong> Es el coeficiente del modelo elegido por López González y colaboradores (2021), que explica 33 % de las diferencias entre manzanas. Una comparación simple con los datos de 2026, sin controlar otros factores, da 0.07 °C; lo real puede quedar por debajo de lo que muestra la ficha.</li>
+            <li><strong>Aire: 0.04 °C menos en promedio por cada punto</strong>, según Ortega-Rosas y colaboradores (2020), citados en el mismo estudio. En la hora más calurosa el efecto es menor, de 0.011 °C por punto.</li>
+        </ul>
+        <p>Son asociaciones, no una garantía, y suponen árboles ya adultos. Quien está bajo la sombra siente un alivio mayor que el promedio de la colonia.</p>
 
         <h2>Supervivencia de los sitios</h2>
         <p><strong>Árboles vivos en el último conteo ÷ árboles plantados.</strong> La cifra general solo toma los sitios de la muestra que ya tienen un conteo. La meta es 80 % a los dos años.</p>
 
         <h2>Fuentes</h2>
         <ul>
-            <li><strong>Población y viviendas:</strong> Censo 2020 de INEGI, sumado por colonia a partir de las AGEB.</li>
-            <li><strong>Terreno utilizable:</strong> estimación propia por colonia. Falta documentar su método, así que tómalo como una referencia aproximada.</li>
-            <li><strong>Clima:</strong> OpenWeatherMap. <strong>Mapa base:</strong> OpenStreetMap.</li>
-            <li><strong>Sitios, conteos y reportes:</strong> los registran los comités y los vecinos.</li>
+            <li>INEGI: <a href="https://www.inegi.org.mx/temas/mg/">Marco Geoestadístico</a>, <a href="https://www.inegi.org.mx/app/descarga/?ti=6">DENUE</a> y <a href="https://www.inegi.org.mx/programas/ccpv/2020/">Censo 2020</a>.</li>
+            <li>López González, Navarro Navarro, Díaz Caravantes y Navarro Estupiñán (2021). Cobertura vegetal y la distribución de islas de calor/oasis urbanos en Hermosillo, Sonora. <a href="https://doi.org/10.33679/rfn.v1i1.2088">Frontera Norte 33</a>.</li>
+            <li>Bernal Grijalva, Navarro Navarro y Moreno Vázquez (2019). Adopción de especies nativas en la gestión de espacios verdes públicos sostenibles. <a href="https://doi.org/10.33679/rfn.v1i1.2049">Frontera Norte 31</a>.</li>
+            <li>Ortega-Rosas y col. (2020). <a href="https://doi.org/10.1007/s11252-020-00982-8">Urban Ecosystems</a>.</li>
+            <li>Landsat 8 y 9: USGS y NASA. Contiene datos modificados de Copernicus Sentinel de 2017 y 2026. Clima del momento: OpenWeatherMap. Mapa base: OpenStreetMap.</li>
         </ul>
         <p>Para ver la temperatura por calle, consulta Cool Cities Lab, de WRI con el IMPLAN.</p>
     </main>

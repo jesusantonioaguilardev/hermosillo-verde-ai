@@ -27,11 +27,13 @@
     function descargarColonias() {
         const filas = COLONIAS_HERMOSILLO.features.map(({ properties: p }) => {
             const d = calcularDiagnostico(p);
-            return [p.nombre, p.num_agebs, p.poblacion, p.viviendas_totales, p.area_ha, p.densidad_hab_km2, p.terreno_utilizable_ha,
-                d.temp.toFixed(1), d.severidad, d.arboles, d.reduccion.toFixed(2), temperaturaReferencia(), hoy()];
+            return [p.nombre, p.poblacion, p.viviendas, p.manzanas, p.area_ha, p.densidad_hab_km2, p.menores_15_pct, p.mayores_65_pct,
+                p.vegetacion_pct, p.temp_superficie_c, d.diferencia.toFixed(1), d.severidad, d.arboles, d.arbolesVivos,
+                d.reduccion.toFixed(2), d.reduccionAire.toFixed(2), p.nombre_directo_pct];
         });
-        const encabezado = ['colonia', 'agebs', 'poblacion', 'viviendas', 'area_ha', 'densidad_hab_km2', 'terreno_utilizable_ha',
-            'temp_aire_estimada_c', 'severidad', 'arboles_sugeridos', 'reduccion_superficie_c', 'temp_aire_ciudad_c', 'fecha'];
+        const encabezado = ['colonia', 'poblacion', 'viviendas', 'manzanas', 'area_ha', 'densidad_hab_km2', 'menores_15_pct', 'mayores_65_pct',
+            'vegetacion_pct', 'temp_superficie_c', 'diferencia_con_la_ciudad_c', 'severidad', 'arboles_a_plantar', 'arboles_adultos_necesarios',
+            'reduccion_superficie_c', 'reduccion_aire_promedio_c', 'manzanas_con_nombre_directo_pct'];
         // La marca inicial hace que Excel lea bien los acentos.
         guardar('\ufeff' + [encabezado, ...filas].map(f => f.map(celda).join(',')).join('\r\n'), 'text/csv;charset=utf-8', `colonias_hermosillo_${hoy()}.csv`);
     }
