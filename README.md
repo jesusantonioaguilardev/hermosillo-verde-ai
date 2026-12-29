@@ -62,12 +62,23 @@ js/datos.js                descarga de datos abiertos
 js/config.js               claves de OpenWeatherMap y Supabase
 js/redirigir.js            manda la dirección vieja de GitHub Pages a la de Vercel
 supabase/schema.sql        tablas y permisos
+metodologia.html           fórmulas, fuentes y límites
 privacidad.html            aviso de privacidad
 img/google.svg             logotipo del botón de Google
+vendor/                    Leaflet, Font Awesome y cliente de Supabase, con su versión en el nombre
 vercel.json                cabeceras de seguridad de la página publicada
 data/colonias_hermosillo.js  colonias en GeoJSON
 ```
 
+## Pruebas
+
+```
+cd tests
+npm install
+npm test
+```
+
+Corren `supabase/schema.sql` en un Postgres en memoria y comprueban qué puede hacer cada rol. GitHub las ejecuta en cada pull request.
 ## Licencia
 
 - **Código:** [MIT](LICENSE).

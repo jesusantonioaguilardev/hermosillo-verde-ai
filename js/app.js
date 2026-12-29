@@ -241,7 +241,14 @@ function seleccionarColonia(layer, feature) {
 
     window.diagnosticoActual = { props, diagnostico, justificacion, especies };
 
-    mapa.fitBounds(L.geoJSON(feature).getBounds(), { padding: window.innerWidth > 768 ? [100, 350] : [40, 40] });
+    // El panel tapa parte del mapa: a la derecha en escritorio y abajo en celular.
+    const panel = document.querySelector('.sidebar');
+    const enCelular = window.innerWidth <= 768;
+    mapa.fitBounds(L.geoJSON(feature).getBounds(), {
+        paddingTopLeft: enCelular ? [20, 100] : [40, 40],
+        paddingBottomRight: enCelular ? [20, panel.offsetHeight + 20] : [panel.offsetWidth + 40, 40],
+        maxZoom: 16
+    });
 }
 
 function resaltarAlHover(layer) {
@@ -269,17 +276,17 @@ function actualizarEstadoAPI(estado, temperatura) {
     }
 
     if (modoVerano) {
-        statusText.textContent = `Escenario: tarde de julio (${CONFIG.temperaturaVerano}°C)`;
-        statusText.style.color = '#d90429';
+        statusText.textContent = `Ejemplo: tarde de julio (${CONFIG.temperaturaVerano}°C en el aire)`;
+        statusText.style.color = '#b30322';
     } else if (estado === 'conectado') {
-        statusText.textContent = `${temperatura}°C en vivo`;
-        statusText.style.color = '#2a9d8f';
+        statusText.textContent = `${temperatura}°C en el aire, en vivo`;
+        statusText.style.color = '#1c7468';
     } else if (estado === 'error') {
         statusText.textContent = 'Error al cargar datos';
-        statusText.style.color = '#d90429';
+        statusText.style.color = '#b30322';
     } else {
-        statusText.textContent = `${temperatura}°C (sin conexión)`;
-        statusText.style.color = '#f77f00';
+        statusText.textContent = `${temperatura}°C en el aire (sin conexión, valor fijo)`;
+        statusText.style.color = '#9a4d00';
     }
 }
 
@@ -328,6 +335,53 @@ function inicializarGestosMovil() {
     });
 }
 
+// Sin acentos ni mayúsculas, para que "penasco" encuentre "Peñasco".
+function normalizar(texto) {
+    return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+function configurarBuscador() {
+    const entrada = document.getElementById('buscar-colonia');
+    const resultados = document.getElementById('resultados-colonia');
+    const maximo = 6;
+
+    const elegir = capa => {
+        entrada.value = '';
+        resultados.replaceChildren();
+        entrada.blur();
+        seleccionarColonia(capa, capa.feature);
+    };
+
+    const mostrar = () => {
+        const busqueda = normalizar(entrada.value);
+        if (busqueda.length < 2 || !capaColonias) return resultados.replaceChildren();
+
+        // Primero las que empiezan con lo escrito.
+        const encontradas = capaColonias.getLayers()
+            .map(capa => ({ capa, nombre: normalizar(capa.feature.properties.nombre) }))
+            .filter(({ nombre }) => nombre.includes(busqueda))
+            .sort((a, b) => b.nombre.startsWith(busqueda) - a.nombre.startsWith(busqueda) || a.nombre.localeCompare(b.nombre));
+
+        const botones = encontradas.slice(0, maximo).map(({ capa }) => {
+            const boton = document.createElement('button');
+            boton.type = 'button';
+            boton.textContent = capa.feature.properties.nombre;
+            boton.addEventListener('click', () => elegir(capa));
+            return boton;
+        });
+        const nota = document.createElement('p');
+        nota.textContent = !encontradas.length ? 'No hay ninguna colonia con ese nombre en el mapa.'
+            : encontradas.length > maximo ? `Y ${encontradas.length - maximo} más. Escribe más letras para acotar.` : '';
+        resultados.replaceChildren(...botones, nota);
+    };
+
+    entrada.addEventListener('input', mostrar);
+    entrada.addEventListener('keydown', evento => {
+        const primero = resultados.querySelector('button');
+        if (evento.key === 'Enter' && primero) primero.click();
+    });
+}
+
 function configurarEventos() {
     const btnCerrar = document.getElementById('close-details');
     if (btnCerrar) btnCerrar.addEventListener('click', cerrarDetalles);
@@ -340,6 +394,14 @@ function configurarEventos() {
             mostrarPestana(btn.dataset.tab);
             if (btn.dataset.tab === 'sitios' && window.Panel) window.Panel.salirDeCuenta();
         });
+    });
+
+    configurarBuscador();
+    document.querySelector('.tabs').addEventListener('keydown', evento => {
+        if (evento.key !== 'ArrowLeft' && evento.key !== 'ArrowRight') return;
+        const otra = [...document.querySelectorAll('.tab-btn')].find(btn => btn !== document.activeElement);
+        otra.focus();
+        otra.click();
     });
 
     const btnVerano = document.getElementById('toggle-verano');
@@ -360,6 +422,8 @@ function mostrarPestana(nombre, marcada = nombre) {
         const activa = btn.dataset.tab === marcada;
         btn.classList.toggle('active', activa);
         btn.setAttribute('aria-selected', activa);
+        // Una sola pestaña recibe el tabulador; entre ellas se cambia con las flechas.
+        btn.tabIndex = btn.dataset.tab === nombre ? 0 : -1;
     });
     document.getElementById('tab-colonias').classList.toggle('hidden', nombre !== 'colonias');
     document.getElementById('tab-sitios').classList.toggle('hidden', nombre !== 'sitios');
@@ -386,7 +450,7 @@ function exportarDiagnostico() {
         densidad_hab_km2: props.densidad_hab_km2,
         terreno_utilizable_ha: props.terreno_utilizable_ha,
         terreno_utilizable_pct: props.terreno_utilizable_pct,
-        temperatura_estimada: `${diagnostico.temp.toFixed(1)}°C`,
+        temperatura_del_aire_estimada: `${diagnostico.temp.toFixed(1)}°C`,
         severidad: diagnostico.severidad,
         arboles_recomendados: diagnostico.arboles,
         especies_recomendadas: especies,

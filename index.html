@@ -4,12 +4,13 @@
 <head>
     <meta charset="UTF-8">
     <script src="js/redirigir.js"></script>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Hermosillo Verde - Simulador de Reforestación Urbana">
     <title>Hermosillo Verde - Simulador de Reforestación Urbana</title>
 
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="vendor/leaflet-1.9.4/leaflet.css" />
+    <link rel="stylesheet" href="vendor/fontawesome-6.4.0/css/fontawesome.min.css">
+    <link rel="stylesheet" href="vendor/fontawesome-6.4.0/css/solid.min.css">
     <link rel="stylesheet" href="css/style.css">
 </head>
 
@@ -26,12 +27,17 @@
             <hr>
         </div>
 
-        <nav class="tabs" role="tablist">
-            <button class="tab-btn active" data-tab="colonias" role="tab" aria-selected="true" type="button"><i class="fas fa-city"></i> Colonias</button>
-            <button class="tab-btn" data-tab="sitios" role="tab" aria-selected="false" type="button"><i class="fas fa-seedling"></i> Sitios</button>
+        <nav class="tabs" role="tablist" aria-label="Secciones">
+            <button id="pestana-colonias" class="tab-btn active" data-tab="colonias" role="tab" aria-selected="true" aria-controls="tab-colonias" type="button"><i class="fas fa-city"></i> Colonias</button>
+            <button id="pestana-sitios" class="tab-btn" data-tab="sitios" role="tab" aria-selected="false" aria-controls="tab-sitios" tabindex="-1" type="button"><i class="fas fa-seedling"></i> Sitios</button>
         </nav>
 
-        <div id="tab-colonias">
+        <div id="tab-colonias" role="tabpanel" aria-labelledby="pestana-colonias">
+        <div class="buscador">
+            <label for="buscar-colonia">Buscar colonia</label>
+            <input id="buscar-colonia" type="search" autocomplete="off" placeholder="Escribe un nombre">
+            <div id="resultados-colonia" aria-live="polite"></div>
+        </div>
         <div id="instruction" class="info-box instruction-box">
             <p>
                 <i class="fas fa-hand-pointer"></i>
@@ -76,7 +82,7 @@
             <div class="data-section">
                 <h3><i class="fas fa-thermometer-half"></i> Análisis Térmico</h3>
                 <div class="data-field">
-                    <span class="label">Temperatura Estimada:</span>
+                    <span class="label">Temperatura del Aire (estimada):</span>
                     <span id="colonia-temp" class="value temperature-value">-</span>
                 </div>
 
@@ -121,7 +127,7 @@
 
         </div>
 
-        <div id="tab-sitios" class="hidden"></div>
+        <div id="tab-sitios" class="hidden" role="tabpanel" aria-labelledby="pestana-sitios"></div>
 
         <div class="api-status-box">
             <p>
@@ -131,6 +137,7 @@
             <button id="toggle-verano" class="toggle-verano" type="button">
                 <i class="fas fa-sun"></i> Ver una tarde de julio
             </button>
+            <a class="privacidad" href="metodologia.html">Cómo se calcula</a>
             <details class="datos">
                 <summary>Datos abiertos</summary>
                 <div class="fila">
@@ -146,8 +153,10 @@
 
     <div class="legend" role="region" aria-label="Leyenda del mapa">
         <div class="legend-header">
-            <h4><i class="fas fa-map-legend"></i> Severidad de Isla de Calor</h4>
+            <h4><i class="fas fa-temperature-high"></i> Severidad de Isla de Calor</h4>
         </div>
+
+        <p class="legend-note">Temperatura del aire estimada por colonia</p>
 
         <div class="legend-items">
             <div class="legend-item">
@@ -167,13 +176,13 @@
 
     <div id="chat" class="chat hidden" role="dialog" aria-label="Reporte vecinal"></div>
 
-    <div id="loading-spinner" class="loading-spinner">
+    <div id="loading-spinner" class="loading-spinner" role="status">
         <div class="spinner-circle"></div>
         <p>Cargando mapa de Hermosillo...</p>
     </div>
 
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+    <script src="vendor/leaflet-1.9.4/leaflet.js"></script>
+    <script src="vendor/supabase-js-2.45.4/supabase.js"></script>
     <script src="data/colonias_hermosillo.js"></script>
     <script src="js/config.js"></script>
     <script src="js/app.js"></script>
