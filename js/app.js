@@ -276,16 +276,16 @@ function actualizarEstadoAPI(estado, temperatura) {
     }
 
     if (modoVerano) {
-        statusText.textContent = `Escenario: tarde de julio (${CONFIG.temperaturaVerano}°C)`;
+        statusText.textContent = `Ejemplo: tarde de julio (${CONFIG.temperaturaVerano}°C en el aire)`;
         statusText.style.color = '#d90429';
     } else if (estado === 'conectado') {
-        statusText.textContent = `${temperatura}°C en vivo`;
+        statusText.textContent = `${temperatura}°C en el aire, en vivo`;
         statusText.style.color = '#2a9d8f';
     } else if (estado === 'error') {
         statusText.textContent = 'Error al cargar datos';
         statusText.style.color = '#d90429';
     } else {
-        statusText.textContent = `${temperatura}°C (sin conexión)`;
+        statusText.textContent = `${temperatura}°C en el aire (sin conexión, valor fijo)`;
         statusText.style.color = '#f77f00';
     }
 }
@@ -442,7 +442,7 @@ function exportarDiagnostico() {
         densidad_hab_km2: props.densidad_hab_km2,
         terreno_utilizable_ha: props.terreno_utilizable_ha,
         terreno_utilizable_pct: props.terreno_utilizable_pct,
-        temperatura_estimada: `${diagnostico.temp.toFixed(1)}°C`,
+        temperatura_del_aire_estimada: `${diagnostico.temp.toFixed(1)}°C`,
         severidad: diagnostico.severidad,
         arboles_recomendados: diagnostico.arboles,
         especies_recomendadas: especies,

@@ -61,6 +61,7 @@ js/perfil.js               perfil, equipo y contraseña inicial
 js/config.js               claves de OpenWeatherMap y Supabase
 js/redirigir.js            manda la dirección vieja de GitHub Pages a la de Vercel
 supabase/schema.sql        tablas y permisos
+metodologia.html           fórmulas, fuentes y límites
 privacidad.html            aviso de privacidad
 img/google.svg             logotipo del botón de Google
 vendor/                    Leaflet, Font Awesome y cliente de Supabase, con su versión en el nombre
