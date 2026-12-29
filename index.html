@@ -22,6 +22,12 @@
             <hr>
         </div>
 
+        <nav class="tabs" role="tablist">
+            <button class="tab-btn active" data-tab="colonias" role="tab" aria-selected="true" type="button"><i class="fas fa-city"></i> Colonias</button>
+            <button class="tab-btn" data-tab="sitios" role="tab" aria-selected="false" type="button"><i class="fas fa-seedling"></i> Sitios</button>
+        </nav>
+
+        <div id="tab-colonias">
         <div id="instruction" class="info-box instruction-box">
             <p>
                 <i class="fas fa-hand-pointer"></i>
@@ -87,7 +93,7 @@
 
                     <div class="cooling-benefit">
                         <p class="cooling-label">
-                            <i class="fas fa-temperature-arrow-down"></i> Reducción Térmica Estimada:
+                            <i class="fas fa-temperature-arrow-down"></i> Reducción Estimada en Superficie:
                         </p>
                         <p class="cooling-value" id="temp-reduction">-</p>
                     </div>
@@ -108,6 +114,10 @@
                 <i class="fas fa-download"></i> Descargar Diagnóstico
             </button>
         </div>
+
+        </div>
+
+        <div id="tab-sitios" class="hidden"></div>
 
         <div class="api-status-box">
             <p>
@@ -141,15 +151,19 @@
         </div>
     </div>
 
+    <div id="chat" class="chat hidden" role="dialog" aria-label="Reporte vecinal"></div>
+
     <div id="loading-spinner" class="loading-spinner">
         <div class="spinner-circle"></div>
         <p>Cargando mapa de Hermosillo...</p>
     </div>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
     <script src="data/colonias_hermosillo.js"></script>
     <script src="js/config.js"></script>
     <script src="js/app.js"></script>
+    <script src="js/sitios.js"></script>
 </body>
 
 </html>
