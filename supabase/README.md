@@ -78,9 +78,8 @@ En `js/config.js` van la URL del proyecto y la clave pública ("anon" o "publish
 | Ver nombre, comité y foto del equipo | No | Sí | Sí |
 | Editar su propio perfil, menos el rol | No | Sí | Sí |
 | Cambiar roles y quitar miembros | No | No | Sí |
-| Borrar sitios y conteos | No | No | Sí |
-
-Corregir o borrar un sitio o un conteo todavía no tiene pantalla: se hace en **Table Editor**.
+| Corregir los sitios y conteos propios | No | Sí | Sí |
+| Corregir los ajenos y borrar | No | No | Sí |
 
 Quitar a alguien del comité corta su acceso al instante, pero su cuenta sigue existiendo. Para borrarla, hazlo en **Authentication > Users**.
 
