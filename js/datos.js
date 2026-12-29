@@ -29,11 +29,12 @@
             const d = calcularDiagnostico(p);
             return [p.nombre, p.poblacion, p.viviendas, p.manzanas, p.area_ha, p.densidad_hab_km2, p.menores_15_pct, p.mayores_65_pct,
                 p.vegetacion_pct, p.temp_superficie_c, d.diferencia.toFixed(1), d.severidad, d.arboles, d.arbolesVivos,
-                d.reduccion.toFixed(2), d.reduccionAire.toFixed(2), p.marginacion];
+                d.reduccion.toFixed(2), d.reduccionAire.toFixed(2), p.marginacion,
+                prioridades.has(p.nombre) ? Math.round(prioridades.get(p.nombre).indice) : null];
         });
         const encabezado = ['colonia', 'poblacion', 'viviendas', 'manzanas', 'area_ha', 'densidad_hab_km2', 'menores_15_pct', 'mayores_65_pct',
             'vegetacion_pct', 'temp_superficie_c', 'diferencia_con_la_ciudad_c', 'severidad', 'arboles_a_plantar', 'arboles_adultos_necesarios',
-            'reduccion_superficie_c', 'reduccion_aire_promedio_c', 'marginacion'];
+            'reduccion_superficie_c', 'reduccion_aire_promedio_c', 'marginacion', 'prioridad'];
         // La marca inicial hace que Excel lea bien los acentos.
         guardar('\ufeff' + [encabezado, ...filas].map(f => f.map(celda).join(',')).join('\r\n'), 'text/csv;charset=utf-8', `colonias_hermosillo_${hoy()}.csv`);
     }
