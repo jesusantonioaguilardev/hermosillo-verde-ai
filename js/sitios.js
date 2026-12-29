@@ -50,22 +50,41 @@
             return;
         }
 
-        // Los enlaces de los correos traen su tipo en la dirección; createClient la limpia al leerla.
+        // Google vuelve con ?code= y los correos con #type=; createClient limpia la dirección al leerla.
+        const consulta = new URLSearchParams(window.location.search);
         const enlace = new URLSearchParams(window.location.hash.slice(1));
-        db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
+        const esCorreo = ['invite', 'recovery'].includes(enlace.get('type'));
+        const fallo = consulta.has('error') ? consulta : enlace.has('error') ? enlace : null;
+
+        db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY, {
+            auth: { flowType: esCorreo ? 'implicit' : 'pkce', detectSessionInUrl: !fallo }
+        });
+        document.getElementById('btn-cuenta').addEventListener('click', () => {
+            mostrarPestana('sitios');
+            if (miembro) Panel.verPerfil();
+            else if (usuario) verLista();
+            else verAcceso();
+        });
         const { data } = await db.auth.getSession();
         await cargarMiembro(data.session);
         await cargarSitios();
 
-        if (enlace.has('error')) {
-            history.replaceState(null, '', window.location.pathname + window.location.search);
-            verLista('El enlace ya venció o ya se usó. Pide uno nuevo a quien coordina.', 'error');
+        if (fallo) {
+            history.replaceState(null, '', window.location.pathname);
+            verAcceso(mensajeAcceso(fallo));
             mostrarPestana('sitios');
             return;
         }
-        if (usuario && ['invite', 'recovery'].includes(enlace.get('type'))) {
+        if (usuario && esCorreo) {
             Panel.verCrearClave();
             mostrarPestana('sitios');
+            return;
+        }
+        if (consulta.has('code')) {
+            mostrarPestana('sitios');
+            history.replaceState(null, '', window.location.pathname);
+            if (!usuario) verAcceso('No se pudo completar el acceso con Google. Intenta de nuevo.');
+            else if (!Panel.alVolverDeGoogle()) entrar();
             return;
         }
         verLista();
@@ -80,9 +99,13 @@
     async function cargarMiembro(sesion) {
         usuario = sesion ? sesion.user : null;
         miembro = null;
-        if (!usuario) return;
-        const { data } = await db.from('miembros').select('*').eq('usuario_id', usuario.id).maybeSingle();
-        miembro = data;
+        if (usuario) {
+            const { data } = await db.from('miembros').select('*').eq('usuario_id', usuario.id).maybeSingle();
+            miembro = data;
+        }
+        const cuenta = document.getElementById('btn-cuenta');
+        cuenta.textContent = usuario ? 'Mi perfil' : 'Iniciar sesión';
+        cuenta.classList.remove('hidden');
     }
 
     async function cargarSitios() {
@@ -213,7 +236,8 @@
         pintar(
             encabezado(),
             mensaje && aviso(mensaje, tipo),
-            usuario && !miembro && aviso('Tu cuenta todavía no está dada de alta en un comité. Pídele a quien coordina que te agregue.'),
+            usuario && !miembro && aviso(`Entraste como ${usuario.email}, pero esa cuenta no está dada de alta en un comité. Pídele a quien coordina que te agregue.`),
+            usuario && !miembro && boton('Cerrar sesión', salir),
             errorCarga && aviso('No se pudieron cargar los sitios. Revisa tu conexión y recarga la página.', 'error'),
             el('div', { class: 'resumen' },
                 el('div', {}, el('strong', {}, String(sitios.length)), 'sitios'),
@@ -223,12 +247,7 @@
                 miembro && boton('Registrar jornada', verFormulario, 'primario'),
                 sitios.length > 0 && boton('Reportar un sitio', () => abrirChat(), miembro ? '' : 'primario')),
             !sitios.length && !errorCarga && el('p', { class: 'nota' }, 'Todavía no hay jornadas registradas.'),
-            el('div', {}, ...sitios.map(filaSitio)),
-            usuario
-                ? el('div', { class: 'fila' },
-                    miembro && boton('Mi perfil', () => Panel.verPerfil(), 'enlace'),
-                    boton('Cerrar sesión', salir, 'enlace'))
-                : boton('Entrar como comité', verAcceso, 'enlace')
+            el('div', {}, ...sitios.map(filaSitio))
         );
     }
 
@@ -244,8 +263,13 @@
 
     // ---------- Acceso ----------
 
-    function verAcceso() {
-        const estado = el('div');
+    function verAcceso(error) {
+        terminarUbicacion();
+        const estado = el('div', {}, error && aviso(error, 'error'));
+        const google = el('button', { type: 'button', class: 'btn google', onclick: () => conEspera(google, async () => {
+            const fallo = await entrarConGoogle();
+            if (fallo) estado.replaceChildren(aviso(fallo, 'error'));
+        }) }, el('img', { src: 'img/google.svg', alt: '', width: 20, height: 20 }), 'Continuar con Google');
         const enviar = el('button', { type: 'submit', class: 'btn primario' }, 'Entrar');
         const form = el('form', { onsubmit: evento => {
             evento.preventDefault();
@@ -259,16 +283,48 @@
                 }
                 await cargarMiembro(data.session);
                 await cargarSitios();
-                verLista();
+                entrar();
             });
         } },
             campo('Correo', { name: 'correo', type: 'email', required: true, autocomplete: 'username' }),
             campo('Contraseña', { name: 'clave', type: 'password', required: true, autocomplete: 'current-password' }),
-            estado,
             el('div', { class: 'fila' }, enviar, boton('Cancelar', () => verLista())));
 
-        pintar(el('h2', {}, 'Entrar como comité'),
-            el('p', { class: 'nota' }, 'Solo hace falta para registrar jornadas y conteos. Para reportar un sitio no necesitas cuenta.'), form);
+        pintar(el('h2', {}, 'Iniciar sesión'),
+            el('p', { class: 'nota' }, 'Es para personas del comité. Para reportar un sitio no necesitas cuenta.'),
+            estado, google, el('p', { class: 'separador' }, 'o con tu correo'), form);
+    }
+
+    // Quien entra por primera vez llega a su perfil para completarlo.
+    function entrar() {
+        if (miembro && !miembro.comite) Panel.verPerfil('Ya entraste. Completa tu perfil para empezar.');
+        else verLista();
+    }
+
+    // Devuelve un mensaje si no se pudo; si todo va bien, la página cambia a la de Google.
+    async function entrarConGoogle(correo) {
+        try {
+            const respuesta = await fetch(`${window.SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: window.SUPABASE_ANON_KEY } });
+            if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
+            if (!(await respuesta.json()).external.google) return 'El acceso con Google todavía no está activado. Entra con tu correo.';
+        } catch (e) {
+            return 'No se pudo conectar. Revisa tu internet e intenta de nuevo.';
+        }
+        const { error } = await db.auth.signInWithOAuth({
+            provider: 'google',
+            options: {
+                redirectTo: `${window.location.origin}/`,
+                queryParams: { prompt: 'select_account', ...(correo && { login_hint: correo }) }
+            }
+        });
+        return error ? 'No se pudo abrir el acceso con Google. Intenta de nuevo.' : null;
+    }
+
+    function mensajeAcceso(parametros) {
+        const codigo = parametros.get('error_code');
+        if (codigo === 'signup_disabled') return 'Esa cuenta de Google no está dada de alta. Pídele a quien coordina que te agregue con ese mismo correo.';
+        if (codigo === 'otp_expired') return 'El enlace ya venció o ya se usó. Pide uno nuevo a quien coordina.';
+        return 'No se completó el acceso. Intenta de nuevo.';
     }
 
     async function salir() {
@@ -637,7 +693,7 @@
     }
 
     window.Panel = {
-        el, boton, aviso, campo, pintar, conEspera, mensajeError, reducirFoto, verLista, salir,
+        el, boton, aviso, campo, pintar, conEspera, mensajeError, reducirFoto, verLista, salir, entrarConGoogle,
         get db() { return db; },
         get usuario() { return usuario; },
         get miembro() { return miembro; },

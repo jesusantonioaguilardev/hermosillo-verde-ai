@@ -663,6 +663,26 @@ h3 i { color: var(--color-primary); }
 
 .btn:focus-visible, .tab-btn:focus-visible, .sitio-item:focus-visible { outline: 3px solid #f77f00; outline-offset: 1px; }
 
+/* ---------- Acceso ---------- */
+.titulo { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.btn.cuenta { flex: none; min-height: 36px; padding: 6px 12px; }
+
+.btn.google {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    margin-top: 14px;
+    border: 1px solid #747775;
+    color: #1f1f1f;
+    font-size: 14px;
+}
+
+.btn.google:hover { background: #f7f8f8; }
+.separador { display: flex; align-items: center; gap: 12px; margin: 18px 0 4px; font-size: 12px; color: #5f6b66; }
+.separador::before, .separador::after { content: ''; flex: 1; height: 1px; background: var(--color-border); }
+
 /* ---------- Perfil ---------- */
 .privacidad { display: inline-block; margin-top: 12px; font-size: 12px; color: #1c7468; }
 .perfil-foto { display: flex; align-items: center; gap: 16px; margin: 14px 0; }

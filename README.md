@@ -1,6 +1,6 @@
 # Hermosillo Verde
 
-Simulador de reforestación urbana para Hermosillo. **Demo en línea:** https://jesusantonioaguilardev.github.io/hermosillo-verde-ai/ (con `?verano` abre en el escenario de julio).
+Simulador de reforestación urbana para Hermosillo. **Demo en línea:** https://hermosillo-verde-ai.vercel.app/ (con `?verano` abre en el escenario de julio).
 
 Muestra en un mapa las 280 colonias de la ciudad, estima qué tan expuesta está cada una al calor y sugiere cuántos árboles nativos plantar y de qué especies.
 
@@ -59,8 +59,10 @@ js/app.js                  mapa, cálculos y diagnóstico
 js/sitios.js               sitios, conteos y reportes vecinales
 js/perfil.js               perfil, equipo y contraseña inicial
 js/config.js               claves de OpenWeatherMap y Supabase
+js/redirigir.js            manda la dirección vieja de GitHub Pages a la de Vercel
 supabase/schema.sql        tablas y permisos
 privacidad.html            aviso de privacidad
+img/google.svg             logotipo del botón de Google
 vercel.json                cabeceras de seguridad de la página publicada
 data/colonias_hermosillo.js  colonias en GeoJSON
 ```

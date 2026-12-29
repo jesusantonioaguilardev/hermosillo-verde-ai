@@ -4,6 +4,7 @@
     const P = window.Panel;
     const { el, boton, aviso, campo } = P;
     const CLAVE_MINIMA = 10;
+    const MARCA_BORRAR = 'hv-borrar-cuenta';
     const ROLES = { comite: 'Comité', coordinador: 'Coordinación' };
 
     // ---------- Contraseña inicial ----------
@@ -172,8 +173,59 @@
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    function verBorrarCuenta() {
+    // Forma y hora en que se inició esta sesión, según el propio token.
+    async function accesoActual() {
+        const { data } = await P.db.auth.getSession();
+        try {
+            const parte = data.session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+            const accesos = JSON.parse(atob(parte)).amr || [];
+            const oauth = accesos.find(a => a.method === 'oauth');
+            return { google: Boolean(oauth), reciente: Boolean(oauth) && Date.now() / 1000 - oauth.timestamp < 540 };
+        } catch (e) {
+            return { google: false, reciente: false };
+        }
+    }
+
+    // Si la persona fue a Google para confirmar el borrado, la regresa a esa pantalla.
+    P.alVolverDeGoogle = function () {
+        const pendiente = window.sessionStorage.getItem(MARCA_BORRAR) === P.usuario.id;
+        window.sessionStorage.removeItem(MARCA_BORRAR);
+        if (pendiente && P.miembro) verBorrarCuenta();
+        return Boolean(pendiente && P.miembro);
+    };
+
+    async function borrarCuenta(estado) {
+        const foto = P.miembro.foto_path;
+        const { error } = await P.db.rpc('borrar_mi_cuenta');
+        if (error) return estado.replaceChildren(aviso(P.mensajeError(error), 'error'));
+        if (foto) await P.db.storage.from('perfiles').remove([foto]);
+        await P.db.auth.signOut({ scope: 'local' });
+        await P.recargarMiembro();
+        P.verLista('Tu cuenta y tu perfil se borraron.');
+    }
+
+    async function verBorrarCuenta() {
         const estado = el('div');
+        const acceso = await accesoActual();
+        const explicacion = el('p', { class: 'nota' }, `Cuenta: ${P.usuario.email}. Se borran tu acceso, tu nombre, tu comité y tu foto. Los sitios y conteos que registraste se quedan, sin tu nombre. No se puede deshacer.`);
+
+        if (acceso.google) {
+            const confirmar = acceso.reciente
+                ? boton('Borrar mi cuenta para siempre', () => P.conEspera(confirmar, () => borrarCuenta(estado)), 'peligro')
+                : boton('Confirmar con Google', () => P.conEspera(confirmar, async () => {
+                    window.sessionStorage.setItem(MARCA_BORRAR, P.usuario.id);
+                    const fallo = await P.entrarConGoogle(P.usuario.email);
+                    if (fallo) {
+                        window.sessionStorage.removeItem(MARCA_BORRAR);
+                        estado.replaceChildren(aviso(fallo, 'error'));
+                    }
+                }));
+            P.pintar(el('h2', {}, 'Borrar mi cuenta'), explicacion,
+                !acceso.reciente && el('p', { class: 'nota' }, 'Primero confirma que eres tú.'),
+                estado, el('div', { class: 'fila' }, confirmar, boton('Cancelar', () => P.verPerfil())));
+            return;
+        }
+
         const enviar = el('button', { type: 'submit', class: 'btn peligro' }, 'Borrar mi cuenta para siempre');
         const form = el('form', { onsubmit: evento => {
             evento.preventDefault();
@@ -184,21 +236,13 @@
                     return estado.replaceChildren(aviso(acceso.error.status === 400
                         ? 'La contraseña no es correcta.' : P.mensajeError(acceso.error), 'error'));
                 }
-                const foto = P.miembro.foto_path;
-                const { error } = await P.db.rpc('borrar_mi_cuenta');
-                if (error) return estado.replaceChildren(aviso(P.mensajeError(error), 'error'));
-                if (foto) await P.db.storage.from('perfiles').remove([foto]);
-                await P.db.auth.signOut({ scope: 'local' });
-                await P.recargarMiembro();
-                P.verLista('Tu cuenta y tu perfil se borraron.');
+                await borrarCuenta(estado);
             });
         } },
             campo('Escribe tu contraseña para confirmar', { name: 'clave', type: 'password', required: true, autocomplete: 'current-password' }),
             estado,
             el('div', { class: 'fila' }, enviar, boton('Cancelar', () => P.verPerfil())));
 
-        P.pintar(el('h2', {}, 'Borrar mi cuenta'),
-            el('p', { class: 'nota' }, 'Se borran tu acceso, tu nombre, tu comité y tu foto. Los sitios y conteos que registraste se quedan, sin tu nombre. No se puede deshacer.'),
-            form);
+        P.pintar(el('h2', {}, 'Borrar mi cuenta'), explicacion, form);
     }
 })();
