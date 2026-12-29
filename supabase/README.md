@@ -89,7 +89,7 @@ Quitar a alguien del comité corta su acceso al instante, pero su cuenta sigue e
 - Un reporte y su foto no se ven en público hasta que alguien del comité los publica.
 - Las fotos se reducen antes de subirse y pierden sus metadatos, incluida la ubicación del celular.
 - Cada sitio acepta hasta 20 reportes por hora, para frenar el abuso.
-- Para un cartel con QR en el sitio, usa la dirección de la página con `?reportar=ID_DEL_SITIO` al final. El ID está en la tabla `sitios`.
+- Para un cartel con QR, abre la ficha del sitio, pulsa **Compartir enlace** y pega el enlace en cualquier generador de códigos QR.
 
 ## Opcional: correos con Gmail
 

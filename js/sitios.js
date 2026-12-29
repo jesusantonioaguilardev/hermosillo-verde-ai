@@ -480,7 +480,7 @@
                 el('div', {}, el('strong', {}, String(sitio.arboles)), 'plantados'),
                 el('div', {}, el('strong', {}, sitio.conteos.length ? String(sitio.conteos[0].vivos) : '—'), 'vivos'),
                 el('div', {}, el('strong', {}, pct === null ? '—' : `${pct} %`), `supervivencia (meta ${META_SUPERVIVENCIA} %)`)),
-            el('div', { class: 'fila' }, boton('Reportar cómo está', () => abrirChat(sitio), 'primario')),
+            el('div', { class: 'fila' }, boton('Reportar cómo está', () => abrirChat(sitio), 'primario'), botonCompartir(sitio)),
             el('h3', {}, 'Especies'),
             el('p', {}, Object.keys(ESPECIES).filter(c => sitio[c]).map(c => `${ESPECIES[c]}: ${sitio[c]}`).join(' · ')),
             el('p', { class: 'nota' }, tecnicas.length ? `Técnica: ${tecnicas.join(', ').toLowerCase()}.` : 'Sin técnica de desierto registrada.'),
@@ -499,6 +499,29 @@
 
         const nodos = await cargarReportes(sitio);
         if (vista === vistaActual) reportes.replaceChildren(...nodos);
+    }
+
+    // Quien abra el enlace llega directo al chat de este sitio. Sirve para grupos vecinales y carteles con QR.
+    function botonCompartir(sitio) {
+        const url = `${window.location.origin}/?reportar=${sitio.id}`;
+        const compartir = boton('Compartir enlace', async () => {
+            if (navigator.share) {
+                try {
+                    await navigator.share({ title: sitio.nombre, text: `¿Cómo están los árboles de ${sitio.nombre}? Repórtalo aquí:`, url });
+                } catch (e) {
+                    // La persona cerró el menú de compartir.
+                }
+                return;
+            }
+            try {
+                await navigator.clipboard.writeText(url);
+                compartir.textContent = 'Enlace copiado';
+                setTimeout(() => { compartir.textContent = 'Compartir enlace'; }, 2500);
+            } catch (e) {
+                window.prompt('Copia este enlace:', url);
+            }
+        });
+        return compartir;
     }
 
     function proximoConteo(sitio) {
