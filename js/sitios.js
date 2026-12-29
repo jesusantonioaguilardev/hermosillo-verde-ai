@@ -20,6 +20,8 @@
         falta_riego: 'Les falta riego',
         danado: 'Hay daños o vandalismo'
     };
+    // Con lista de columnas: pedir "*" incluiría creado_por, que un visitante no puede leer.
+    const COLUMNAS_SITIO = 'id, nombre, lat, lng, colonia, fecha, comite, mezquite, palo_verde, palo_fierro, torote, arboles, cajete, acolchado, goteo, en_muestra';
     const MESES_PLANTACION = [11, 12, 1, 2, 7, 8];
     const META_SUPERVIVENCIA = 80;
     const LIMITES = { latMin: 28.7, latMax: 29.5, lngMin: -111.4, lngMax: -110.6 };
@@ -110,7 +112,7 @@
 
     async function cargarSitios() {
         const { data, error } = await db.from('sitios')
-            .select('*, conteos(id, fecha, vivos)')
+            .select(`${COLUMNAS_SITIO}, conteos(id, fecha, vivos)`)
             .order('fecha', { ascending: false });
         errorCarga = error;
         if (error) return;

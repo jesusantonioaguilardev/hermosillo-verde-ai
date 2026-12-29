@@ -238,7 +238,12 @@ revoke all on function public.cambiar_rol(uuid, text), public.quitar_miembro(uui
 grant execute on function public.cambiar_rol(uuid, text), public.quitar_miembro(uuid),
     public.mis_datos(), public.borrar_mi_cuenta() to authenticated;
 
-grant select on public.sitios, public.conteos, public.reportes to anon, authenticated;
+-- creado_por no se da a los visitantes: el público no necesita saber qué cuenta registró cada cosa.
+grant select (id, nombre, lat, lng, colonia, fecha, comite, mezquite, palo_verde, palo_fierro, torote, arboles,
+    cajete, acolchado, goteo, en_muestra, creado_en) on public.sitios to anon;
+grant select (id, sitio_id, fecha, vivos, creado_en) on public.conteos to anon;
+grant select on public.reportes to anon;
+grant select on public.sitios, public.conteos, public.reportes to authenticated;
 grant select on public.miembros to authenticated;
 grant update (nombre, comite, foto_path) on public.miembros to authenticated;
 grant insert (sitio_id, estado, comentario, foto_path) on public.reportes to anon, authenticated;
