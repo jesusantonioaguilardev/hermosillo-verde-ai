@@ -94,6 +94,23 @@ language sql stable security definer set search_path = '' as $$
     where bucket_id = 'perfiles' and (storage.foldername(name))[1] = auth.uid()::text;
 $$;
 
+-- Mismo tope que los reportes: 20 fotos por sitio y hora.
+create or replace function privado.fotos_recientes(id_texto text) returns bigint
+language sql stable security definer set search_path = '' as $$
+    select count(*) from storage.objects
+    where bucket_id = 'reportes' and (storage.foldername(name))[1] = id_texto and created_at > now() - interval '1 hour';
+$$;
+
+-- Fotos que nadie usa. Se da una hora de margen por si el reporte está en camino.
+create or replace function public.fotos_sin_uso() returns table (bucket text, ruta text)
+language sql stable security definer set search_path = '' as $$
+    select o.bucket_id, o.name from storage.objects o
+    where privado.es_coordinador() and o.created_at < now() - interval '1 hour'
+      and ((o.bucket_id = 'reportes' and not exists (select 1 from public.reportes r where r.foto_path = o.name))
+        or (o.bucket_id = 'perfiles' and not exists (select 1 from public.miembros m where m.foto_path = o.name)))
+    order by o.created_at limit 500;
+$$;
+
 -- Para usar desde el SQL Editor: select privado.alta_miembro('correo@ejemplo.com', 'Nombre', 'comite');
 create or replace function privado.alta_miembro(correo text, nombre_miembro text, rol_miembro text default 'comite') returns text
 language plpgsql set search_path = '' as $$
@@ -233,6 +250,9 @@ revoke all on all functions in schema privado from public;
 grant execute on function privado.es_miembro(), privado.es_coordinador(),
     privado.foto_revisada(text), privado.sitio_existe(text) to anon, authenticated;
 grant execute on function privado.fotos_de_perfil() to authenticated;
+grant execute on function privado.fotos_recientes(text) to anon, authenticated;
+revoke all on function public.fotos_sin_uso() from public, anon;
+grant execute on function public.fotos_sin_uso() to authenticated;
 revoke all on function public.cambiar_rol(uuid, text), public.quitar_miembro(uuid),
     public.mis_datos(), public.borrar_mi_cuenta() from public, anon;
 grant execute on function public.cambiar_rol(uuid, text), public.quitar_miembro(uuid),
@@ -305,7 +325,8 @@ on conflict (id) do update set public = false, file_size_limit = 1048576, allowe
 
 drop policy if exists "subir fotos de reportes" on storage.objects;
 create policy "subir fotos de reportes" on storage.objects for insert to anon, authenticated
-    with check (bucket_id = 'reportes' and privado.sitio_existe((storage.foldername(name))[1]));
+    with check (bucket_id = 'reportes' and privado.sitio_existe((storage.foldername(name))[1])
+        and privado.fotos_recientes((storage.foldername(name))[1]) < 20);
 drop policy if exists "ver fotos de reportes" on storage.objects;
 create policy "ver fotos de reportes" on storage.objects for select to anon, authenticated
     using (bucket_id = 'reportes' and ((select privado.es_miembro()) or privado.foto_revisada(name)));
