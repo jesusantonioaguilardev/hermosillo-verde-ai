@@ -151,16 +151,16 @@ language sql stable security definer set search_path = '' as $$
     );
 $$;
 
--- Pide haber escrito la contraseña hace menos de 10 minutos: una sesión olvidada no basta para borrar la cuenta.
+-- Pide haber iniciado sesión (con contraseña o con Google) hace menos de 10 minutos: una sesión olvidada no basta para borrar la cuenta.
 -- Los sitios y conteos se conservan, sin autor.
 create or replace function public.borrar_mi_cuenta() returns void
 language plpgsql security definer set search_path = '' as $$
 begin
     if auth.uid() is null or not exists (
         select 1 from jsonb_array_elements(coalesce(auth.jwt() -> 'amr', '[]')) a
-        where a ->> 'method' = 'password' and (a ->> 'timestamp')::bigint > extract(epoch from now()) - 600
+        where a ->> 'method' in ('password', 'oauth') and (a ->> 'timestamp')::bigint > extract(epoch from now()) - 600
     ) then
-        raise exception 'Vuelve a escribir tu contraseña para borrar la cuenta';
+        raise exception 'Vuelve a iniciar sesión para borrar la cuenta';
     end if;
     perform privado.exigir_otro_coordinador(auth.uid());
     delete from auth.users where id = auth.uid();
