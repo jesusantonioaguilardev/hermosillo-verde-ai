@@ -17,157 +17,93 @@
 <body>
     <div id="map" role="main" aria-label="Mapa interactivo de Hermosillo"></div>
 
-    <div class="sidebar sidebar-right" role="region" aria-label="Panel de información">
-        <div class="sidebar-header">
+    <div class="sidebar" role="region" aria-label="Panel de información">
+        <header class="sidebar-header">
+            <span class="marca" aria-hidden="true"><i class="fas fa-leaf"></i></span>
             <div class="titulo">
-                <h1><i class="fas fa-leaf"></i> Hermosillo Verde</h1>
-                <button id="btn-cuenta" class="btn cuenta hidden" type="button"></button>
+                <h1>Hermosillo Verde</h1>
+                <p>Dónde y cuánto reforestar</p>
             </div>
-            <p class="subtitle"><i class="fas fa-city"></i> Simulador de Reforestación Urbana</p>
-            <hr>
-        </div>
+            <button id="btn-cuenta" class="btn cuenta hidden" type="button"></button>
+        </header>
 
         <nav class="tabs" role="tablist" aria-label="Secciones">
-            <button id="pestana-colonias" class="tab-btn active" data-tab="colonias" role="tab" aria-selected="true" aria-controls="tab-colonias" type="button"><i class="fas fa-city"></i> Colonias</button>
-            <button id="pestana-sitios" class="tab-btn" data-tab="sitios" role="tab" aria-selected="false" aria-controls="tab-sitios" tabindex="-1" type="button"><i class="fas fa-seedling"></i> Sitios</button>
+            <button id="pestana-colonias" class="tab-btn active" data-tab="colonias" role="tab" aria-selected="true" aria-controls="tab-colonias" type="button">Colonias</button>
+            <button id="pestana-sitios" class="tab-btn" data-tab="sitios" role="tab" aria-selected="false" aria-controls="tab-sitios" tabindex="-1" type="button">Sitios plantados</button>
         </nav>
 
         <div id="tab-colonias" role="tabpanel" aria-labelledby="pestana-colonias">
-        <div class="buscador">
-            <label for="buscar-colonia">Buscar colonia</label>
-            <input id="buscar-colonia" type="search" autocomplete="off" placeholder="Escribe un nombre">
-            <div id="resultados-colonia" aria-live="polite"></div>
-        </div>
-        <div class="vistas" role="group" aria-label="Qué muestra el mapa">
-            <button class="vista-btn" data-vista="calor" aria-pressed="true" type="button">Calor</button>
-            <button class="vista-btn" data-vista="prioridad" aria-pressed="false" type="button">Dónde plantar primero</button>
-        </div>
-        <div id="instruction" class="info-box instruction-box">
-            <p>
-                <i class="fas fa-hand-pointer"></i>
-                <strong>Instrucciones:</strong> Toca cualquier colonia del mapa para ver su diagnóstico de reforestación con datos de INEGI y mediciones de satélite.
-            </p>
-        </div>
-
-        <details class="primeras">
-            <summary>Las 10 colonias con más prioridad</summary>
-            <ol id="lista-prioridad"></ol>
-            <p>Combina calor (40 %), falta de vegetación (30 %) y población vulnerable (30 %).</p>
-        </details>
-
-        <div id="details" class="info-box details-box hidden">
-            <div class="details-header">
-                <h2><i class="fas fa-city"></i> <span id="colonia-name">-</span></h2>
-                <button id="close-details" class="close-btn" aria-label="Cerrar detalles">
-                    <i class="fas fa-times"></i>
-                </button>
+            <div class="buscador">
+                <label for="buscar-colonia">Buscar colonia</label>
+                <input id="buscar-colonia" type="search" autocomplete="off" placeholder="Por ejemplo, Las Minitas">
+                <div id="resultados-colonia" aria-live="polite"></div>
             </div>
-
-            <div class="data-section">
-                <h3><i class="fas fa-chart-area"></i> Datos de la Colonia</h3>
-                <div class="data-field">
-                    <span class="label">Área Total:</span>
-                    <span id="area-total" class="value">-</span>
-                </div>
-                <div class="data-field">
-                    <span class="label">Población:</span>
-                    <span id="poblacion-total" class="value">-</span>
-                </div>
-                <div class="data-field">
-                    <span class="label">Densidad:</span>
-                    <span id="densidad-total" class="value">-</span>
-                </div>
-                <div class="data-field">
-                    <span class="label">Viviendas habitadas:</span>
-                    <span id="viviendas" class="value">-</span>
-                </div>
-                <div class="data-field">
-                    <span class="label">Vegetación:</span>
-                    <span id="vegetacion" class="value">-</span>
-                </div>
-                <div class="data-field">
-                    <span class="label">Marginación (CONAPO):</span>
-                    <span id="marginacion" class="value">-</span>
-                </div>
+            <div class="vistas" role="group" aria-label="Qué muestra el mapa">
+                <button class="vista-btn" data-vista="calor" aria-pressed="true" type="button">Calor</button>
+                <button class="vista-btn" data-vista="prioridad" aria-pressed="false" type="button">Dónde plantar primero</button>
             </div>
+            <p id="instruction" class="pista"><i class="fas fa-hand-pointer" aria-hidden="true"></i> Toca una colonia del mapa para ver cuántos árboles le faltan.</p>
 
-            <hr>
+            <section id="details" class="ficha hidden" aria-labelledby="colonia-name">
+                <div class="ficha-titulo">
+                    <div>
+                        <h2 id="colonia-name">-</h2>
+                        <p id="colonia-severidad" class="etiqueta">-</p>
+                    </div>
+                    <button id="close-details" class="close-btn" type="button" aria-label="Cerrar detalles"><i class="fas fa-times"></i></button>
+                </div>
 
-            <div class="data-section">
-                <h3><i class="fas fa-seedling"></i> Prioridad para Plantar</h3>
+                <div class="cifras">
+                    <div class="principal"><strong id="tree-count">-</strong><span id="tree-nota">árboles a plantar</span></div>
+                    <div><strong id="colonia-temp">-</strong><span id="colonia-diferencia">-</span></div>
+                    <div><strong id="temp-reduction">-</strong>menos en la superficie, con árboles adultos</div>
+                </div>
+
+                <h3>Prioridad para plantar</h3>
                 <p id="prioridad-valor" class="prioridad-valor">-</p>
                 <div id="prioridad-partes">
                     <label>Calor <meter id="parte-calor" min="0" max="1"></meter></label>
                     <label>Falta de vegetación <meter id="parte-vegetacion" min="0" max="1"></meter></label>
                     <label>Población vulnerable <meter id="parte-vulnerabilidad" min="0" max="1"></meter></label>
                 </div>
-            </div>
 
-            <hr>
+                <h3>Por qué</h3>
+                <p id="ai-rationale" class="parrafo">-</p>
 
-            <div class="data-section">
-                <h3><i class="fas fa-thermometer-half"></i> Análisis Térmico</h3>
-                <div class="data-field">
-                    <span class="label">Superficie, verano de 2026:</span>
-                    <span id="colonia-temp" class="value temperature-value">-</span>
-                </div>
-                <div class="data-field">
-                    <span class="label">Contra la ciudad:</span>
-                    <span id="colonia-diferencia" class="value">-</span>
-                </div>
+                <h3>Especies recomendadas</h3>
+                <p id="species-suggested" class="parrafo">-</p>
 
-                <div class="recommendation-box">
-                    <div class="recommendation-item">
-                        <p class="recommendation-label">
-                            <i class="fas fa-tree"></i> Árboles a Plantar:
-                        </p>
-                        <p class="recommendation-value tree-count" id="tree-count">-</p>
-                    </div>
+                <h3>Datos de la colonia</h3>
+                <dl class="datos-colonia">
+                    <div><dt>Población</dt><dd id="poblacion-total">-</dd></div>
+                    <div><dt>Viviendas habitadas</dt><dd id="viviendas">-</dd></div>
+                    <div><dt>Área</dt><dd id="area-total">-</dd></div>
+                    <div><dt>Densidad</dt><dd id="densidad-total">-</dd></div>
+                    <div><dt>Vegetación</dt><dd id="vegetacion">-</dd></div>
+                    <div><dt>Marginación (CONAPO)</dt><dd id="marginacion">-</dd></div>
+                </dl>
 
-                    <div class="recommendation-item">
-                        <p class="recommendation-label">
-                            <i class="fas fa-leaf"></i> Especies Recomendadas:
-                        </p>
-                        <p class="recommendation-value species-text" id="species-suggested">-</p>
-                    </div>
+                <button id="export-btn" class="btn ancho" type="button"><i class="fas fa-download" aria-hidden="true"></i> Descargar diagnóstico</button>
+            </section>
 
-                    <div class="cooling-benefit">
-                        <p class="cooling-label">
-                            <i class="fas fa-temperature-arrow-down"></i> Reducción Estimada en Superficie:
-                        </p>
-                        <p class="cooling-value" id="temp-reduction">-</p>
-                    </div>
-                </div>
-
-                <div class="rationale-box">
-                    <p>
-                        <i class="fas fa-circle-info"></i>
-                        <strong>Justificación Técnica:</strong>
-                    </p>
-                    <p id="ai-rationale" class="rationale-text">-</p>
-                </div>
-            </div>
-
-            <hr>
-
-            <button id="export-btn" class="action-btn">
-                <i class="fas fa-download"></i> Descargar Diagnóstico
-            </button>
-        </div>
-
+            <details class="primeras">
+                <summary>Las 10 colonias con más prioridad</summary>
+                <ol id="lista-prioridad"></ol>
+                <p>Combina calor (40 %), falta de vegetación (30 %) y población vulnerable (30 %).</p>
+            </details>
         </div>
 
         <div id="tab-sitios" class="hidden" role="tabpanel" aria-labelledby="pestana-sitios"></div>
         <div id="tab-cuenta" class="hidden" role="region" aria-label="Mi cuenta"></div>
 
-        <div class="api-status-box">
-            <p>
-                <i class="fas fa-cloud-sun"></i>
-                <span id="api-status-text" class="status-text">Inicializando...</span>
-            </p>
-            <a class="privacidad" href="metodologia.html">Cómo se calcula</a>
+        <footer class="pie">
+            <p><i class="fas fa-cloud-sun" aria-hidden="true"></i><span id="api-status-text">Consultando el clima...</span></p>
+            <nav aria-label="Información">
+                <a href="metodologia.html">Cómo se calcula</a>
+                <a href="privacidad.html">Aviso de privacidad</a>
+            </nav>
             <details class="datos">
-                <summary>Datos abiertos</summary>
+                <summary>Descargar datos abiertos</summary>
                 <div class="fila">
                     <button id="descargar-colonias" class="btn" type="button">Colonias (CSV)</button>
                     <button id="descargar-sitios" class="btn" type="button">Sitios (GeoJSON)</button>
@@ -175,44 +111,27 @@
                 <p id="estado-descarga" role="status"></p>
                 <p>Puedes usarlos citando a Hermosillo Verde (CC BY 4.0).</p>
             </details>
-            <a class="privacidad" href="privacidad.html">Aviso de privacidad</a>
-        </div>
+        </footer>
     </div>
 
     <div class="legend" role="region" aria-label="Leyenda del mapa">
         <div id="leyenda-calor">
-        <div class="legend-header">
-            <h4><i class="fas fa-temperature-high"></i> Severidad de Isla de Calor</h4>
-        </div>
-
-        <p class="legend-note">Temperatura de superficie contra el promedio de la ciudad, verano de 2026</p>
-
-        <div class="legend-items">
-            <div class="legend-item">
-                <span class="legend-color critical"></span>
-                <span class="legend-label">Crítica (+1 °C o más)</span>
-            </div>
-            <div class="legend-item">
-                <span class="legend-color high"></span>
-                <span class="legend-label">Alta (±1 °C)</span>
-            </div>
-            <div class="legend-item">
-                <span class="legend-color moderate"></span>
-                <span class="legend-label">Moderada (−1 °C o menos)</span>
+            <h3>Calor en la superficie</h3>
+            <p class="legend-note">Contra el promedio de la ciudad, verano de 2026</p>
+            <div class="legend-items">
+                <div class="legend-item"><span class="legend-color critical"></span>Crítica: +1 °C o más</div>
+                <div class="legend-item"><span class="legend-color high"></span>Alta: ±1 °C</div>
+                <div class="legend-item"><span class="legend-color moderate"></span>Moderada: −1 °C o menos</div>
             </div>
         </div>
-        </div>
-
         <div id="leyenda-prioridad" class="hidden">
-            <div class="legend-header">
-                <h4><i class="fas fa-seedling"></i> Dónde plantar primero</h4>
-            </div>
+            <h3>Dónde plantar primero</h3>
             <p class="legend-note">Calor, falta de vegetación y población vulnerable</p>
             <div class="legend-items">
-                <div class="legend-item"><span class="legend-color primero"></span><span class="legend-label">Primero</span></div>
-                <div class="legend-item"><span class="legend-color despues"></span><span class="legend-label">Después</span></div>
-                <div class="legend-item"><span class="legend-color final"></span><span class="legend-label">Al final</span></div>
-                <div class="legend-item"><span class="legend-color sin-dato"></span><span class="legend-label">Casi sin habitantes</span></div>
+                <div class="legend-item"><span class="legend-color primero"></span>Primero</div>
+                <div class="legend-item"><span class="legend-color despues"></span>Después</div>
+                <div class="legend-item"><span class="legend-color final"></span>Al final</div>
+                <div class="legend-item"><span class="legend-color sin-dato"></span>Casi sin habitantes</div>
             </div>
         </div>
     </div>
