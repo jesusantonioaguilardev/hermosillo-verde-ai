@@ -241,7 +241,14 @@ function seleccionarColonia(layer, feature) {
 
     window.diagnosticoActual = { props, diagnostico, justificacion, especies };
 
-    mapa.fitBounds(L.geoJSON(feature).getBounds(), { padding: window.innerWidth > 768 ? [100, 350] : [40, 40] });
+    // El panel tapa parte del mapa: a la derecha en escritorio y abajo en celular.
+    const panel = document.querySelector('.sidebar');
+    const enCelular = window.innerWidth <= 768;
+    mapa.fitBounds(L.geoJSON(feature).getBounds(), {
+        paddingTopLeft: enCelular ? [20, 100] : [40, 40],
+        paddingBottomRight: enCelular ? [20, panel.offsetHeight + 20] : [panel.offsetWidth + 40, 40],
+        maxZoom: 16
+    });
 }
 
 function resaltarAlHover(layer) {
@@ -328,6 +335,53 @@ function inicializarGestosMovil() {
     });
 }
 
+// Sin acentos ni mayúsculas, para que "penasco" encuentre "Peñasco".
+function normalizar(texto) {
+    return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+function configurarBuscador() {
+    const entrada = document.getElementById('buscar-colonia');
+    const resultados = document.getElementById('resultados-colonia');
+    const maximo = 6;
+
+    const elegir = capa => {
+        entrada.value = '';
+        resultados.replaceChildren();
+        entrada.blur();
+        seleccionarColonia(capa, capa.feature);
+    };
+
+    const mostrar = () => {
+        const busqueda = normalizar(entrada.value);
+        if (busqueda.length < 2 || !capaColonias) return resultados.replaceChildren();
+
+        // Primero las que empiezan con lo escrito.
+        const encontradas = capaColonias.getLayers()
+            .map(capa => ({ capa, nombre: normalizar(capa.feature.properties.nombre) }))
+            .filter(({ nombre }) => nombre.includes(busqueda))
+            .sort((a, b) => b.nombre.startsWith(busqueda) - a.nombre.startsWith(busqueda) || a.nombre.localeCompare(b.nombre));
+
+        const botones = encontradas.slice(0, maximo).map(({ capa }) => {
+            const boton = document.createElement('button');
+            boton.type = 'button';
+            boton.textContent = capa.feature.properties.nombre;
+            boton.addEventListener('click', () => elegir(capa));
+            return boton;
+        });
+        const nota = document.createElement('p');
+        nota.textContent = !encontradas.length ? 'No hay ninguna colonia con ese nombre en el mapa.'
+            : encontradas.length > maximo ? `Y ${encontradas.length - maximo} más. Escribe más letras para acotar.` : '';
+        resultados.replaceChildren(...botones, nota);
+    };
+
+    entrada.addEventListener('input', mostrar);
+    entrada.addEventListener('keydown', evento => {
+        const primero = resultados.querySelector('button');
+        if (evento.key === 'Enter' && primero) primero.click();
+    });
+}
+
 function configurarEventos() {
     const btnCerrar = document.getElementById('close-details');
     if (btnCerrar) btnCerrar.addEventListener('click', cerrarDetalles);
@@ -341,6 +395,8 @@ function configurarEventos() {
             if (btn.dataset.tab === 'sitios' && window.Panel) window.Panel.salirDeCuenta();
         });
     });
+
+    configurarBuscador();
 
     const btnVerano = document.getElementById('toggle-verano');
     if (btnVerano) btnVerano.addEventListener('click', alternarVerano);
