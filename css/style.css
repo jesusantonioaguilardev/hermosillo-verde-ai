@@ -519,9 +519,9 @@ h3 i { color: var(--color-texto); }
 
 .tab-btn.active { background: var(--color-dark); color: #fff; }
 
-#tab-sitios { padding: 4px 25px 20px; font-size: 14px; color: #555; }
-#tab-sitios h2 { margin-bottom: 4px; }
-#tab-sitios h3 { margin: 22px 0 10px; }
+#tab-sitios, #tab-cuenta { padding: 4px 25px 20px; font-size: 14px; color: #555; }
+#tab-sitios h2, #tab-cuenta h2 { margin-bottom: 4px; }
+#tab-sitios h3, #tab-cuenta h3 { margin: 22px 0 10px; }
 .nota { font-size: 13px; line-height: 1.5; color: #5f6b66; }
 
 .aviso { padding: 10px 12px; margin: 10px 0; border-radius: 8px; background: #fff6e5; color: #7a4a00; font-size: 13px; line-height: 1.5; }
@@ -654,6 +654,7 @@ h3 i { color: var(--color-texto); }
 /* ---------- Acceso ---------- */
 .titulo { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .btn.cuenta { flex: none; min-height: 36px; padding: 6px 12px; }
+.btn.cuenta.activo { background: #1c7468; border-color: #1c7468; color: #fff; }
 
 .btn.google {
     display: flex;
@@ -790,12 +791,12 @@ h3 i { color: var(--color-texto); }
 
 @media (max-width: 1200px) {
     .chat { width: 360px; right: 15px; top: 15px; }
-    .tabs, #tab-sitios { padding-left: 15px; padding-right: 15px; }
+    .tabs, #tab-sitios, #tab-cuenta { padding-left: 15px; padding-right: 15px; }
 }
 
 @media (max-width: 768px) {
     .chat { top: auto; right: 0; bottom: 0; width: 100%; height: 75vh; border-radius: 20px 20px 0 0; }
-    .tabs, #tab-sitios { padding-left: 20px; padding-right: 20px; }
+    .tabs, #tab-sitios, #tab-cuenta { padding-left: 20px; padding-right: 20px; }
     .sidebar { transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1); }
     .sidebar.minimizado { transform: translateY(calc(100% - 64px)); }
 }
