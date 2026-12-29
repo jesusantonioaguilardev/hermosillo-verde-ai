@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <script src="js/redirigir.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cómo se calcula - Hermosillo Verde</title>
+    <link rel="stylesheet" href="css/privacidad.css">
+</head>
+<body>
+    <main>
+        <p><a href="index.html">← Volver al mapa</a></p>
+        <h1>Cómo se calcula</h1>
+        <p>Hermosillo Verde estima dónde conviene plantar y da seguimiento a lo que se planta. Son estimaciones para comparar colonias, no mediciones en cada calle.</p>
+
+        <h2>Dos temperaturas distintas</h2>
+        <ul>
+            <li><strong>Temperatura del aire:</strong> la que marca un termómetro a la sombra. Es la que usa el mapa. Viene de OpenWeatherMap para toda la ciudad y se actualiza cada 10 minutos.</li>
+            <li><strong>Temperatura de superficie:</strong> qué tan caliente está el piso, el techo o el asfalto. La miden los satélites y puede ser mucho más alta que la del aire. Aquí solo se usa para estimar la reducción por plantar.</li>
+        </ul>
+
+        <h2>Temperatura de cada colonia</h2>
+        <p><strong>Temperatura del aire de la ciudad + ajuste por densidad de población.</strong> El ajuste va de −0.6 a +3.5 °C: a más habitantes por km², más construcción y más calor. No hay un sensor en cada colonia.</p>
+        <p>El botón "Ver una tarde de julio" usa 43 °C como ejemplo de una tarde calurosa. No es un registro oficial.</p>
+
+        <h2>Severidad</h2>
+        <ul>
+            <li><strong>Crítica:</strong> más de 44 °C.</li>
+            <li><strong>Alta:</strong> más de 41 y hasta 44 °C.</li>
+            <li><strong>Moderada:</strong> hasta 41 °C.</li>
+        </ul>
+        <p>Los límites son fijos, por eso en invierno casi todo el mapa sale en moderada.</p>
+
+        <h2>Árboles a plantar</h2>
+        <p><strong>Terreno utilizable × parte que se plantaría ÷ 28.27 m² por árbol.</strong> Se planta el 20 % del terreno en las colonias críticas, el 14 % en las altas y el 8 % en las moderadas. 28.27 m² es la copa de un árbol adulto de 6 m de diámetro. Antes de plantar hay que confirmar el espacio en campo.</p>
+
+        <h2>Reducción estimada en superficie</h2>
+        <p><strong>Cobertura que suman los árboles × 0.11 °C por cada punto porcentual.</strong> Se basa en López González y colaboradores (2021): en Hermosillo, 10 % más de vegetación se asocia con 1.1 °C menos de temperatura de superficie.</p>
+        <p>Es una asociación, no un efecto garantizado. Supone árboles ya adultos y no dice cuánto bajaría la temperatura del aire.</p>
+
+        <h2>Supervivencia de los sitios</h2>
+        <p><strong>Árboles vivos en el último conteo ÷ árboles plantados.</strong> La cifra general solo toma los sitios de la muestra que ya tienen un conteo. La meta es 80 % a los dos años.</p>
+
+        <h2>Fuentes</h2>
+        <ul>
+            <li><strong>Población y viviendas:</strong> Censo 2020 de INEGI, sumado por colonia a partir de las AGEB.</li>
+            <li><strong>Terreno utilizable:</strong> estimación propia por colonia. Falta documentar su método, así que tómalo como una referencia aproximada.</li>
+            <li><strong>Clima:</strong> OpenWeatherMap. <strong>Mapa base:</strong> OpenStreetMap.</li>
+            <li><strong>Sitios, conteos y reportes:</strong> los registran los comités y los vecinos.</li>
+        </ul>
+        <p>Para ver la temperatura por calle, consulta Cool Cities Lab, de WRI con el IMPLAN.</p>
+    </main>
+</body>
+</html>
