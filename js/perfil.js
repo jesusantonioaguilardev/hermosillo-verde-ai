@@ -70,7 +70,7 @@
         const cambiar = boton(yo.foto_path ? 'Cambiar foto' : 'Agregar foto', () => archivo.click());
         const quitar = yo.foto_path && boton('Quitar foto', () => P.conEspera(quitar, () => cambiarFoto(yo, null)));
 
-        const vista = P.pintar(
+        const vista = P.pintarCuenta(
             boton('← Todos los sitios', () => P.verLista(), 'enlace'),
             el('h2', {}, 'Mi perfil'),
             mensaje && aviso(mensaje, 'ok'),
@@ -220,7 +220,7 @@
                         estado.replaceChildren(aviso(fallo, 'error'));
                     }
                 }));
-            P.pintar(el('h2', {}, 'Borrar mi cuenta'), explicacion,
+            P.pintarCuenta(el('h2', {}, 'Borrar mi cuenta'), explicacion,
                 !acceso.reciente && el('p', { class: 'nota' }, 'Primero confirma que eres tú.'),
                 estado, el('div', { class: 'fila' }, confirmar, boton('Cancelar', () => P.verPerfil())));
             return;
@@ -243,6 +243,6 @@
             estado,
             el('div', { class: 'fila' }, enviar, boton('Cancelar', () => P.verPerfil())));
 
-        P.pintar(el('h2', {}, 'Borrar mi cuenta'), explicacion, form);
+        P.pintarCuenta(el('h2', {}, 'Borrar mi cuenta'), explicacion, form);
     }
 })();
