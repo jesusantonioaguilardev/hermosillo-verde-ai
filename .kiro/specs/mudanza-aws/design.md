@@ -129,6 +129,7 @@ Operaciones de la función, todas con `POST`:
 | `/subir` | Llama a `autorizar_subida` y devuelve un **presigned POST** de 5 minutos |
 | `/ver` | Llama a `fotos_visibles` y devuelve enlaces `GET`: 1 hora en reportes, 10 minutos en perfiles |
 | `/borrar` | `fotos_borrables`, borra en S3 y después llama a `olvidar_fotos` |
+| `/limpiar` | Solo coordinación. Lista los archivos del bucket con más de una hora, pregunta a la base cuáles no tienen registro y los borra. Ver "Archivos sin registro" |
 | `/borrar-cuenta` | Ver abajo |
 
 - Usa presigned POST, no PUT: permite exigir `content-length-range` (1,048,576 bytes en reportes y 204,800 en perfiles) y `Content-Type: image/jpeg`.
@@ -138,6 +139,14 @@ Operaciones de la función, todas con `POST`:
 - Bucket con bloqueo de acceso público, cifrado, solo HTTPS y `DeletionPolicy: Retain`. Los permisos de la función se limitan a esos dos prefijos.
 - Limita la concurrencia de la función para acotar costos. Una cuenta nueva puede tener un tope bajo que lo impida; si falla, infórmalo.
 - No registres tokens, contraseñas, comentarios ni enlaces firmados.
+
+### Archivos sin registro
+`olvidar_fotos` está abierta a cualquier miembro desde el navegador, porque `/borrar` la usa con el token de quien pide. Un miembro puede llamarla directamente: el registro se borra, el archivo sigue en S3 y `fotos_sin_uso` ya no lo encuentra, porque esa función solo mira `privado.fotos`. También le permite rebasar el tope de 3 fotos de perfil, que se cuenta sobre esa tabla.
+
+Solución, en la fase 4:
+- Una migración nueva agrega una función en `public`, por ejemplo `fotos_sin_registro(carpeta, rutas)`, que recibe rutas del bucket y devuelve las que no están en `privado.fotos`. Solo coordinación puede usarla: la propia función comprueba `privado.es_coordinador()`.
+- `/limpiar` reenvía el token de quien pide. No usa `service_role` ni permisos de administrador. Lista los archivos de `reportes/` y `perfiles/` con más de una hora, pregunta a la base cuáles no tienen registro y borra esos. Devuelve solo cuántos borró.
+- Prueba: olvidar una foto sin borrar el archivo, comprobar que `/limpiar` lo elimina, y que alguien que no es coordinador recibe un rechazo y no se borra nada.
 
 ### Borrar la cuenta propia
 Reemplaza `borrar_mi_cuenta()` por `/borrar-cuenta`, que recibe el token y la contraseña:

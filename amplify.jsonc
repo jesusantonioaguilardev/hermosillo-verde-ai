@@ -12,9 +12,11 @@
   },
   "backend": {
     "auth": {
-      "appName": "hermosillo-verde",
+      "appName": "Hermosillo Verde",
       "emailAndPassword": {
-        "enabled": true
+        "enabled": true,
+        "disableSignUp": true,
+        "minPasswordLength": 10
       }
     }
   }

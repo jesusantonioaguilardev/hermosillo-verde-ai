@@ -207,5 +207,20 @@ await caso('pierde el acceso al instante, con la misma sesión', async () => {
     esperar(filas(await api('beto', 'GET', 'miembros?select=*')) === 0, 'sigue viendo perfiles');
 });
 
+console.log('\nCuentas: el registro está cerrado');
+await caso('nadie se registra solo, pero coordinación sí crea cuentas con "user create"', async () => {
+    const r = await fetch(`${URL_BASE}/auth/sign-up/email`, { method: 'POST', headers: { apikey: CLAVE_PUBLICA, 'content-type': 'application/json' },
+        body: JSON.stringify({ email: correo('intruso'), name: 'intruso', password: `${contrasena}-x` }) });
+    const cuerpo = await r.json();
+    esperar(r.status === 400 && cuerpo.code === 'EMAIL_PASSWORD_SIGN_UP_DISABLED', `sign-up: ${r.status} ${JSON.stringify(cuerpo)}`);
+    esperar(!JSON.parse(aws(['backend', 'user', 'list', '--email', correo('intruso')])).Total, 'el registro creó una cuenta');
+    esperar(JSON.parse(aws(['backend', 'user', 'list', '--email', correo('ana')])).Total === 1, 'user create no dejó la cuenta');
+});
+await caso('las contraseñas de menos de 10 caracteres se rechazan', async () => {
+    let error = '';
+    try { aws(['backend', 'user', 'create', '--email', correo('corta'), '--email-verified'], 'Corta1234'); } catch (e) { error = String(e.stderr); }
+    esperar(/at least 10 characters/.test(error), `esperaba rechazo: ${error.slice(0, 160)}`);
+});
+
 console.log(`\n${bien} bien, ${mal} con fallas`);
 process.exit(mal ? 1 : 0);

@@ -33,9 +33,9 @@ Orden obligatorio. **[PERSONA]** marca lo que hace quien coordina: detente, da i
 
 - [ ] 4. Fotos y borrado de cuenta (tercer pull request)
   - [ ] 4.1 Escribir `functions/template.yaml`: bucket privado, función, permisos mínimos y CORS exacto
-  - [ ] 4.2 Escribir la función con las operaciones de `design.md`
+  - [ ] 4.2 Escribir la función con las operaciones de `design.md`, incluida `/limpiar` (solo coordinación) y la migración nueva que la apoya. Ver "Archivos sin registro"
   - [ ] 4.3 Conectar la página: subir, ver y borrar fotos, y borrar la cuenta
-  - [ ] 4.4 Probar la función: sin sesión, con sesión ajena, con rutas ajenas, con archivos grandes y con otro tipo de archivo
+  - [ ] 4.4 Probar la función: sin sesión, con sesión ajena, con rutas ajenas, con archivos grandes y con otro tipo de archivo. Además: olvidar una foto sin borrar el archivo y confirmar que `/limpiar` la elimina, y que `/limpiar` rechaza a quien no es coordinación
   - [ ] 4.5 Correr las pruebas y abrir el pull request. **Detenerse**
   - _Requisitos: 2.5, 3.1 a 3.6_
 
