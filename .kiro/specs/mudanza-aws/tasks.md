@@ -10,14 +10,14 @@ Orden obligatorio. **[PERSONA]** marca lo que hace quien coordina: detente, da i
   - [x] 1.5 Agregar `.kiro` a `.vercelignore`. La carpeta `.kiro/` sí se sube a `aws-datos` para conservar el avance; revisar antes de cada commit que no tenga correos, cuentas, ARN ni claves
   - _Requisitos: 4.1_
 
-- [ ] 2. Base de datos y permisos (primer pull request)
+- [x] 2. Base de datos y permisos (primer pull request)
   - [x] 2.1 Agregar el backend local con `aws amplifygen3 local backend add`. Este comando reescribe `amplify.jsonc`: restaurar su comentario y comprobar que el bloque `deploy` no cambió. Ignorar en git `.secrets/` y `amplify.local.json`
   - [x] 2.2 Resolver con pruebas pequeñas los "Puntos por comprobar" 1 a 4 de `design.md` y anotar ahí el resultado
   - [x] 2.3 Escribir la migración de tablas, funciones, triggers, grants y políticas
   - [x] 2.4 Adaptar `tests/base.mjs` y las pruebas para correr las migraciones. Conservar cada caso de permiso que existe hoy
   - [x] 2.5 Agregar pruebas: el último coordinador no se puede borrar, y las reglas de fotos
   - [x] 2.6 Probar los permisos por la Data API local como visitante, cuenta sin alta, miembro y coordinador
-  - [ ] 2.7 Correr las pruebas y abrir el pull request. **Detenerse**
+  - [x] 2.7 Correr las pruebas y abrir el pull request. **Detenerse**
   - _Requisitos: 1.1 a 1.9, 3.2 a 3.6_
 
 - [ ] 3. Página y cuentas (segundo pull request)
