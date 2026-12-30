@@ -207,6 +207,12 @@ Antes de cada comando que cree, cambie o borre algo en AWS, muestra el comando, 
 - **Antes de la fase 6:** revisar si ya hay una versión del SDK que fije better-auth 1.7.16 o superior. Si la hay, actualizar `functions/` y volver a empaquetar `vendor/` con una carpeta nueva (ver `vendor/amplify-backend-1.0.0/LEEME.md`). Si no la hay, decidir con la persona si se acepta el aviso con esta nota o si se prueba un `overrides` de npm solo en `functions/`.
 - **No usar `npm audit fix --force`**: propone cambios que rompen el SDK.
 
+**Preparado antes de tocar AWS:**
+- La reserva de ejecuciones es opcional (`EjecucionesSimultaneas`, 0 de fábrica). Reservar 5 + 2 exige que a la cuenta le queden 107 sin reservar, y una cuenta nueva puede tener menos. Sin reserva, el tope es el general de la cuenta. Si la cuota alcanza, desplegar con `EjecucionesSimultaneas=5`.
+- `node tests/api-local.mjs --env preview` prueba los permisos, y `node functions/test/nube.mjs --env preview` la función, el bucket y el borrado de cuentas. Ninguno acepta `production`. Correrlos **antes** de crear cuentas reales: suponen que nadie más coordina.
+- Al terminar borran lo que crearon, menos la cuenta de coordinación si es la única (la base no lo permite). Borrarla cuando exista la coordinación real.
+- Publicar con `aws amplifygen3 deploy` desde un clon limpio, para no crear una base por cada rama. Con el backend creado, cada rama que se empuje puede crear la suya: revisar con `aws amplifygen3 branch list --all`.
+
 ## Costos y límites
 
 | | Basic (gratis) | Pro (20 dólares al mes) |

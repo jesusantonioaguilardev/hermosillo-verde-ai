@@ -4,15 +4,13 @@
 //   node tests/api-local.mjs
 // Crea cuentas y datos de prueba con correo @prueba.local y espera una base recién reiniciada. Para reiniciarla (antes y después):
 //   aws amplifygen3 local db query "drop schema if exists privado cascade"; aws amplifygen3 local reset --yes
+// Con --env preview corre contra el backend de preview en AWS y al terminar borra lo que creó:
+//   node tests/api-local.mjs --env preview     (antes de crear cuentas reales: supone que nadie más coordina)
 // No usa aws amplifygen3 db query para probar permisos: esa vía entra como administrador y se salta la RLS.
-import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import fs from 'node:fs';
+import { borrarCuentas, conectar } from './ambiente.mjs';
 
-const local = JSON.parse(fs.readFileSync(new URL('../amplify.local.json', import.meta.url), 'utf8')).local;
-const URL_BASE = local.endpoint;
-const CLAVE_PUBLICA = process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY ?? 'hpk_v1.local'; // la de la pila local; es pública
-const aws = (args, input) => execFileSync('aws', ['amplifygen3', 'local', ...args, '--output', 'json'], { input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+const { nube, aws, url: URL_BASE, clave: CLAVE_PUBLICA } = conectar();
 
 const corrida = randomBytes(3).toString('hex');
 const contrasena = randomBytes(12).toString('base64url'); // al azar, solo vive en esta ejecución
@@ -180,16 +178,16 @@ await caso('un visitante pide ruta, y solo se ve la foto cuando el reporte se re
     await api('ana', 'PATCH', `reportes?sitio_id=eq.${s2}`, { revisado: true }); // los 20 de la prueba anterior ya no estorban
     const hora = await api(null, 'GET', `reportes?select=id&sitio_id=eq.${s2}&revisado=eq.false`); esperar(filas(hora) === 0, 'quedó algo sin revisar');
 });
-await caso('la foto de un reporte sin revisar solo la ve el comité', async () => {
+await caso('recién subida, la foto de un reporte no la ve ni la publica nadie (el resto lo prueba functions/test/nube.mjs)', async () => {
     // El tope por hora de reportes ya se agotó en s2, así que el reporte con foto va en un sitio nuevo.
     const n = (await api('ana', 'POST', 'sitios', { ...SITIO, nombre: 'Sitio de fotos' }, ver)).datos[0].id;
     const f = (await rpc(null, 'autorizar_subida', { carpeta: 'reportes', sitio: n })).datos;
     exito(await api(null, 'POST', 'reportes', { sitio_id: n, estado: 'bien', foto_path: f }), 'reporte con foto');
     const pedir = quien => rpc(quien, 'fotos_visibles', { carpeta: 'reportes', rutas: [f] });
     esperar(filas(await pedir(null)) === 0 && filas(await pedir('extrano')) === 0, 'la vio un visitante');
-    esperar(filas(await pedir('ana')) === 1, 'el comité no la ve');
-    await api('ana', 'PATCH', `reportes?sitio_id=eq.${n}`, { revisado: true });
-    esperar(filas(await pedir(null)) === 1, 'revisada, el visitante no la ve');
+    esperar(filas(await pedir('ana')) === 0, 'el comité la vio antes de que venciera el formulario de subida');
+    const p = await api('ana', 'PATCH', `reportes?sitio_id=eq.${n}`, { revisado: true });
+    esperar(codigo(p) === 'P0001' && /todavía se está procesando/.test(p.datos.message), `publicar: ${JSON.stringify(p.datos)}`);
     rechazado(await rpc(null, 'fotos_borrables', { carpeta: 'reportes', rutas: [f] }), 'borrables de visitante');
 });
 await caso('las fotos de perfil: solo miembros suben, y el tope es 3', async () => {
@@ -221,6 +219,14 @@ await caso('las contraseñas de menos de 10 caracteres se rechazan', async () =>
     try { aws(['backend', 'user', 'create', '--email', correo('corta'), '--email-verified'], 'Corta1234'); } catch (e) { error = String(e.stderr); }
     esperar(/at least 10 characters/.test(error), `esperaba rechazo: ${error.slice(0, 160)}`);
 });
+
+// En la nube no hay "reset": se borra lo que creó esta corrida. En local queda, como siempre, hasta reiniciar la base.
+if (nube) {
+    const propios = Object.values(sesion).map(s => s.id).join(',');
+    await api('coord', 'DELETE', `sitios?creado_por=in.(${propios})`, undefined, ver);
+    const quedan = borrarCuentas(aws, ['ana', 'beto', 'extrano', 'coord'].map(correo));
+    console.log(quedan.length ? `\nQUEDAN cuentas por borrar: ${quedan.join(', ')} (la única coordinación no se puede borrar hasta que haya otra)` : '\nCuentas de prueba borradas');
+}
 
 console.log(`\n${bien} bien, ${mal} con fallas`);
 process.exit(mal ? 1 : 0);
