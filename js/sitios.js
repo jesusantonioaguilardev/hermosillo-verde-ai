@@ -727,6 +727,8 @@
                 r.revisado ? '' : ' · Sin revisar: solo lo ven los comités'),
             r.comentario && el('p', {}, r.comentario),
             fotos[r.foto_path] && el('img', { src: fotos[r.foto_path], alt: `Foto del reporte: ${ESTADOS[r.estado].toLowerCase()}`, loading: 'lazy' }),
+            // La base no deja ver una foto de reporte hasta pasados unos minutos de su envío (migrations/…foto_espera…).
+            miembro && r.foto_path && !fotos[r.foto_path] && el('p', { class: 'nota' }, 'La foto estará lista unos minutos después del envío.'),
             miembro && !r.revisado && el('div', { class: 'fila' },
                 boton('Publicar', evento => conEspera(evento.target, () => revisarReporte(sitio, r, true))),
                 boton('Descartar', evento => {

@@ -7,7 +7,7 @@
 // público, permisos de IAM, cuotas y el borrado de cuentas con permisos de administrador reales.
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { PutObjectCommand, ListObjectsV2Command, HeadObjectCommand } from '@aws-sdk/client-s3';
+import { PutObjectCommand, ListObjectsV2Command, HeadObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { createClient } from '@aws-amplifygen3/backend-client-js';
 import { crearManejadorLocal, iniciarS3Local, servirFuncion } from './entorno-local.mjs';
 
@@ -79,6 +79,7 @@ async function enviar(firma, { bytes = 3000, campos = {}, tipo = 'image/jpeg' } 
     const r = await fetch(firma.url, { method: 'POST', body: f });
     return r.status;
 }
+const contenido = async clave => Buffer.from(await (await s3.send(new GetObjectCommand({ Bucket: bucket, Key: clave }))).Body.transformToByteArray());
 const bajar = async url => { const r = await fetch(url); return { estado: r.status, tipo: r.headers.get('content-type'), bytes: r.ok ? (await r.arrayBuffer()).byteLength : 0 }; };
 const idSitio = (await base('ana').from('sitios').insert({ nombre: 'Parque de prueba', lat: 29.08, lng: -110.96, fecha: '2026-11-28', comite: 'Comité A', mezquite: 10, torote: 5 }).select('id').single()).data.id;
 
@@ -131,18 +132,46 @@ await caso('el envío número 21 por sitio y hora se rechaza; un sitio inexisten
     esperar((await pedirSubida('reportes', null, '00000000-0000-4000-8000-000000000000')).estado === 403, 'sitio inexistente');
     esperar((await llamar('/subir', { carpeta: 'reportes', sitio: "x'; drop table" })).estado === 400, 'sitio con formato raro');
 });
-await caso('una foto sin revisar no la ve un visitante ni una cuenta sin alta; el comité sí; al revisarla, todos', async () => {
+await caso('una foto sin revisar no la ve un visitante ni una cuenta sin alta; el comité la ve pasada la espera; al revisarla, todos', async () => {
     await base(null).from('reportes').insert({ sitio_id: idSitio, estado: 'bien', foto_path: foto.ruta });
     const ver = quien => llamar('/ver', { carpeta: 'reportes', rutas: [foto.ruta] }, quien);
-    for (const quien of [null, 'extrano']) igual((await ver(quien)).fotos, {}, `${quien} no debe verla`);
+    for (const quien of [null, 'extrano', 'ana', 'coord']) igual((await ver(quien)).fotos, {}, `${quien} no debe verla recién subida`);
+    sql(`update privado.fotos set creado_en = now() - interval '7 minutes' where ruta = '${foto.ruta}'`);
+    for (const quien of [null, 'extrano']) igual((await ver(quien)).fotos, {}, `${quien} no debe verla sin revisar`);
     const url = (await ver('ana')).fotos[foto.ruta];
-    esperar(url, 'el comité no la ve');
+    esperar(url, 'el comité no la ve pasada la espera');
     const archivo = await bajar(url);
     esperar(archivo.estado === 200 && archivo.tipo === 'image/jpeg' && archivo.bytes === 3000, JSON.stringify(archivo));
     await base('ana').from('reportes').update({ revisado: true }).eq('foto_path', foto.ruta);
     esperar((await ver(null)).fotos[foto.ruta], 'revisada, el visitante no la ve');
     const parametros = new URL((await ver(null)).fotos[foto.ruta]).searchParams;
     esperar(parametros.get('X-Amz-Expires') === '3600', `dura ${parametros.get('X-Amz-Expires')} s, no 3600`);
+});
+await caso('el mismo formulario sirve dos veces y la segunda subida reemplaza a la primera; mientras dura la espera nadie ve ni publica la foto', async () => {
+    const f = await pedirSubida('reportes', null, idSitio);
+    esperar(await enviar(f, { bytes: 3000 }) === 204, 'primera subida');
+    igual((await contenido(`reportes/${f.ruta}`)).length, 3000, 'tras la primera subida');
+    esperar(await enviar(f, { bytes: 4000 }) === 204, 'S3 no aceptó usar el formulario por segunda vez');
+    igual((await contenido(`reportes/${f.ruta}`)).length, 4000, 'tras la segunda subida con el mismo formulario');
+    console.log('       el mismo formulario se puede usar más de una vez y la segunda subida REEMPLAZA a la primera (por eso la espera)');
+    await base(null).from('reportes').insert({ sitio_id: idSitio, estado: 'bien', comentario: 'foto reemplazable', foto_path: f.ruta });
+    const reporteId = sql("select id from reportes where comentario = 'foto reemplazable'")[0].id;
+    for (const quien of [null, 'extrano', 'ana', 'beto', 'coord']) igual((await llamar('/ver', { carpeta: 'reportes', rutas: [f.ruta] }, quien)).fotos, {}, `${quien} no debe ver la foto durante la espera`);
+    for (const quien of ['ana', 'coord']) {
+        const r = await base(quien).from('reportes').update({ revisado: true }).eq('id', reporteId).select('id');
+        esperar(r.error?.message === 'La foto todavía se está procesando. Intenta en unos minutos.', `${quien} pudo publicar o dio otro error: ${JSON.stringify(r.error)}`);
+    }
+    igual(sql(`select revisado from reportes where id = '${reporteId}'`)[0].revisado === 'f' || sql(`select revisado from reportes where id = '${reporteId}'`)[0].revisado === 'false', true, 'el reporte debe seguir sin revisar');
+    // Descartar siempre se puede.
+    const d = await pedirSubida('reportes', null, idSitio); await enviar(d);
+    await base(null).from('reportes').insert({ sitio_id: idSitio, estado: 'bien', comentario: 'foto a descartar', foto_path: d.ruta });
+    const borrado = await base('ana').from('reportes').delete().eq('comentario', 'foto a descartar').select('id');
+    esperar(borrado.data?.length === 1, 'descartar debe poder siempre');
+    // Pasada la espera (el formulario ya venció), se ve y se publica.
+    sql(`update privado.fotos set creado_en = now() - interval '7 minutes' where ruta = '${f.ruta}'`);
+    esperar((await llamar('/ver', { carpeta: 'reportes', rutas: [f.ruta] }, 'ana')).fotos[f.ruta], 'pasada la espera, el comité no la ve');
+    const ok = await base('ana').from('reportes').update({ revisado: true }).eq('id', reporteId).select('id');
+    esperar(ok.data?.length === 1, `no se pudo publicar: ${JSON.stringify(ok.error)}`);
 });
 await caso('un enlace para ver vencido, o con la firma alterada, se rechaza', async () => {
     const corto = await llamar('/ver', { carpeta: 'reportes', rutas: [foto.ruta] }, null, { url: servidorCorto.url });

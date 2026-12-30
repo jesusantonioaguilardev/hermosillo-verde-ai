@@ -53,7 +53,9 @@ test('un reporte queda oculto hasta que se revisa', async () => {
         assert.equal((await permite(quien, 'select id from reportes')).filas.length, 0);
         assert.equal((await permite(quien, `select * from fotos_visibles('reportes', ${rutas})`)).filas.length, 0);
     }
-    assert.equal((await permite('ana', `select * from fotos_visibles('reportes', ${rutas})`)).filas.length, 1, 'el comité ve la foto sin revisar');
+    assert.equal((await permite('ana', `select * from fotos_visibles('reportes', ${rutas})`)).filas.length, 0, 'recién subida, ni el comité la ve');
+    await db.query("update privado.fotos set creado_en = now() - interval '7 minutes'");
+    assert.equal((await permite('ana', `select * from fotos_visibles('reportes', ${rutas})`)).filas.length, 1, 'pasada la espera, el comité ve la foto sin revisar');
     await niega(null, 'update reportes set revisado = true', PERMISO);
     await permite('beto', 'update reportes set revisado = true');
     assert.equal((await permite(null, 'select id from reportes')).filas.length, 1);

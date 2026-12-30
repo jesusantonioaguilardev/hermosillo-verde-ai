@@ -333,12 +333,28 @@ await paso('reducirFoto quita la ubicación sin subir nada, y rechaza lo que no 
     const fallo = await ana.evaluate(async () => window.Panel.reducirFoto(new File(['no soy una imagen'], 'x.txt', { type: 'text/plain' })).then(() => 'abrió', () => 'rechazó'));
     esperar(fallo === 'rechazó', 'aceptó un archivo que no es imagen');
 });
-await paso('el comité ve la foto del reporte sin revisar y, al publicarla, la ve cualquiera', async () => {
-    await ana.reload();
-    await ana.waitForSelector('#btn-cuenta:not(.hidden)');
-    await ana.click('#pestana-sitios');
-    await ana.click('.sitio-item');
-    const reporte = ana.locator('.reporte:has-text("Foto con ubicación")');
+await paso('el comité no ve ni publica la foto durante la espera; pasada la espera la ve y, al publicarla, la ve cualquiera', async () => {
+    const abrirSitio = async () => {
+        await ana.reload();
+        await ana.waitForSelector('#btn-cuenta:not(.hidden)');
+        await ana.click('#pestana-sitios');
+        await ana.click('.sitio-item');
+        return ana.locator('.reporte:has-text("Foto con ubicación")');
+    };
+    let reporte = await abrirSitio();
+    await reporte.locator('text=La foto estará lista unos minutos después del envío.').waitFor({ timeout: 10000 });
+    esperar(await reporte.locator('img').count() === 0, 'el comité vio la foto durante la espera');
+    let alerta = null;
+    ana.once('dialog', d => { alerta = d.message(); d.accept(); });
+    await reporte.locator('button:has-text("Publicar")').click();
+    for (let i = 0; i < 40 && !alerta; i++) await new Promise(r => setTimeout(r, 250));
+    esperar(alerta === 'La foto todavía se está procesando. Intenta en unos minutos.', `alerta: ${alerta}`);
+    await vecino.goto(PAGINA);
+    await vecino.click('#pestana-sitios');
+    await vecino.click('.sitio-item');
+    esperar(await vecino.locator('.reporte:has-text("Foto con ubicación")').count() === 0, 'un visitante vio un reporte sin publicar');
+    sql("update privado.fotos set creado_en = now() - interval '7 minutes'"); // pasaron los 6 minutos
+    reporte = await abrirSitio();
     await reporte.locator('img').waitFor({ timeout: 10000 });
     await ana.waitForFunction(() => [...document.querySelectorAll('.reporte img')].some(i => i.complete && i.naturalWidth > 0));
     await reporte.locator('button:has-text("Publicar")').click();

@@ -49,6 +49,7 @@ Orden obligatorio. **[PERSONA]** marca lo que hace quien coordina: detente, da i
   - _Requisitos: todos los de 1 a 4_
 
 - [ ] 6. Cambio final (pull request de `aws-datos` a `master`)
+  - [ ] 6.0 Revisar si hay una versión del SDK de AWS con better-auth 1.7.16 o superior (aviso GHSA-q747-mqgr-4gh7, teléfonos; no los usamos). Ver "Dependencias con avisos de seguridad" en `design.md`. No usar `npm audit fix --force`
   - [ ] 6.1 **[PERSONA]** Confirmar en Supabase que no hay sitios, conteos, reportes, cuentas ni fotos que conservar. Si los hay, detenerse y proponer cómo migrarlos
   - [ ] 6.2 Cambiar `vercel.json` para redirigir a AWS y actualizar `js/redirigir.js`, `README.md`, `privacidad.html` y las demás direcciones
   - [ ] 6.3 Reemplazar `supabase/` por la guía de administración en AWS: dar de alta, quitar, respaldar y reactivar el backend
