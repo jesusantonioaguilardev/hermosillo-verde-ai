@@ -8,9 +8,15 @@ Description: Fotos y borrado de cuenta de Hermosillo Verde, para un ambiente (pr
 Parameters:
   OrigenPagina:
     Type: String
-    Description: Dirección exacta de la página de este ambiente, sin ruta ni diagonal final. Es el único origen que acepta el CORS de la función y del bucket.
+    Description: Dirección exacta de la página de este ambiente, sin ruta ni diagonal final. El CORS de la función y del bucket solo acepta este origen y SegundoOrigen.
     AllowedPattern: '^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'
     ConstraintDescription: Debe ser una dirección https:// sin ruta, sin comodines y sin diagonal final.
+  SegundoOrigen:
+    Type: String
+    Default: ''
+    Description: Otra dirección exacta de la misma página, por ejemplo la de amplify.app cuando OrigenPagina es un dominio propio. Vacío si no hay.
+    AllowedPattern: '^(https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?)?$'
+    ConstraintDescription: Debe quedar vacío o ser una dirección https:// sin ruta, sin comodines y sin diagonal final.
   UrlBackend:
     Type: String
     Description: Dirección del backend de este ambiente (AMPLIFY_BACKEND_URL). Es pública.
@@ -31,6 +37,7 @@ Parameters:
     Description: Ejecuciones que se reservan para la función de fotos, como tope. 0 no reserva nada y queda el tope general de la cuenta. AWS solo deja reservar si a la cuenta le quedan 100 libres (5 + 2 piden 107).
 
 Conditions:
+  ConSegundoOrigen: !Not [!Equals [!Ref SegundoOrigen, '']]
   ConReserva: !Not [!Equals [!Ref EjecucionesSimultaneas, 0]]
 
 Resources:
@@ -63,6 +70,7 @@ Resources:
         CorsRules:
           - AllowedOrigins:
               - !Ref OrigenPagina
+              - !If [ConSegundoOrigen, !Ref SegundoOrigen, !Ref 'AWS::NoValue']
             AllowedMethods:
               - GET
               - POST
@@ -183,6 +191,7 @@ Resources:
         Cors:
           AllowOrigins:
             - !Ref OrigenPagina
+            - !If [ConSegundoOrigen, !Ref SegundoOrigen, !Ref 'AWS::NoValue']
           AllowMethods:
             - POST
           AllowHeaders:
