@@ -111,7 +111,19 @@ test('cada página pide sus archivos con la huella del contenido, para no mezcla
 test('la dirección de Vercel manda a la de AWS y conserva la ruta', () => {
     const { redirects } = JSON.parse(leer('vercel.json'));
     assert.deepEqual(redirects, [
-        { source: '/', destination: 'https://hermosillo-verde.amplify.app/', permanent: false },
-        { source: '/(.*)', destination: 'https://hermosillo-verde.amplify.app/$1', permanent: false }
+        { source: '/', destination: 'https://hermosilloverde.neurovectorlab.com/', permanent: false },
+        { source: '/(.*)', destination: 'https://hermosilloverde.neurovectorlab.com/$1', permanent: false }
     ]);
+});
+
+test('cada página lleva su icono y la imagen del enlace compartido, y se publican', () => {
+    const { salida, leer: dist } = compilar();
+    try {
+        for (const pagina of PAGINAS) {
+            const html = dist(pagina);
+            for (const icono of ['img/icono.png', 'img/icono-apple.png']) assert.ok(html.includes(`href="${icono}"`), `${pagina}: ${icono}`);
+            assert.match(html, /property="og:image" content="https:\/\/hermosilloverde\.neurovectorlab\.com\/img\/enlace\.png"/, pagina);
+        }
+        for (const imagen of ['icono.png', 'icono-apple.png', 'enlace.png']) assert.ok(existsSync(path.join(salida, 'img', imagen)), imagen);
+    } finally { rmSync(salida, { recursive: true, force: true }); }
 });

@@ -69,4 +69,6 @@ aws cloudformation deploy --template-file empaquetada.yaml --stack-name hv-fotos
 
 La primera vez pide los parámetros de `template.yaml`; `aws amplifygen3 backend info --env production` da los del backend. Las salidas `FotosUrl` y `BucketUrl` se guardan con `aws amplifygen3 var set FOTOS_URL` y `FOTOS_BUCKET_URL`.
 
-`OrigenPagina` debe ser la dirección exacta de la página. Si cambia el dominio, actualiza ese parámetro o las fotos dejarán de funcionar.
+`OrigenPagina` es la dirección exacta de la página (`https://hermosilloverde.neurovectorlab.com`) y `SegundoOrigen` la de Amplify (`https://hermosillo-verde.amplify.app`), que sigue abierta. Si cambia el dominio, actualiza esos parámetros o las fotos dejarán de funcionar. También cambia la dirección en `vercel.json`, `js/redirigir.js` y las etiquetas `og:` de las páginas.
+
+El dominio está en Hostinger. Los tres registros DNS de `hermosilloverde` deben quedarse: uno renueva el certificado HTTPS.

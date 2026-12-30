@@ -1,6 +1,6 @@
 # Hermosillo Verde
 
-Simulador de reforestación urbana para Hermosillo. **Demo en línea:** https://hermosillo-verde.amplify.app/.
+Simulador de reforestación urbana para Hermosillo. **Demo en línea:** https://hermosilloverde.neurovectorlab.com/.
 
 Muestra en un mapa 639 colonias de la ciudad, compara qué tan caliente está cada una y sugiere cuántos árboles nativos plantar y de qué especies.
 
@@ -63,6 +63,7 @@ docs/administracion.md     altas del comité, publicación y respaldo
 amplify.jsonc              publicación y cuentas en AWS Amplify
 metodologia.html           fórmulas, fuentes y límites
 privacidad.html            aviso de privacidad
+img/                       icono de la página e imagen que aparece al compartir el enlace
 vendor/                    Leaflet, Font Awesome y el SDK del backend de Amplify, con su versión en el nombre
 vercel.json                redirige la dirección de Vercel a la actual
 data/colonias_hermosillo.js  colonias en GeoJSON

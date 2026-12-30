@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const PUBLICOS = ['index.html', 'metodologia.html', 'privacidad.html', 'css', 'js', 'data', 'vendor'];
+export const PUBLICOS = ['index.html', 'metodologia.html', 'privacidad.html', 'css', 'js', 'data', 'vendor', 'img'];
 const PAGINAS = ['index.html', 'metodologia.html', 'privacidad.html'];
 const VARIABLES = ['AMPLIFY_BACKEND_URL', 'AMPLIFY_BACKEND_PUBLISHABLE_KEY', 'FOTOS_URL', 'FOTOS_BUCKET_URL'];
 const LOCALES = ['localhost', '127.0.0.1'];
