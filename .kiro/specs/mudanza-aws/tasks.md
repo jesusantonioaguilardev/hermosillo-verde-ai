@@ -31,12 +31,12 @@ Orden obligatorio. **[PERSONA]** marca lo que hace quien coordina: detente, da i
   - [x] 3.8 Correr las pruebas y abrir el pull request. **Detenerse**
   - _Requisitos: 2.1 a 2.4, 2.6, 4.2 a 4.4_
 
-- [ ] 4. Fotos y borrado de cuenta (tercer pull request)
-  - [ ] 4.1 Escribir `functions/template.yaml`: bucket privado, función, permisos mínimos y CORS exacto
-  - [ ] 4.2 Escribir la función con las operaciones de `design.md`, incluida `/limpiar` (solo coordinación) y la migración nueva que la apoya. Ver "Archivos sin registro"
-  - [ ] 4.3 Conectar la página: subir, ver y borrar fotos, y borrar la cuenta
-  - [ ] 4.4 Probar la función: sin sesión, con sesión ajena, con rutas ajenas, con archivos grandes y con otro tipo de archivo. Además: olvidar una foto sin borrar el archivo y confirmar que `/limpiar` la elimina, y que `/limpiar` rechaza a quien no es coordinación
-  - [ ] 4.5 Correr las pruebas y abrir el pull request. **Detenerse**
+- [x] 4. Fotos y borrado de cuenta (tercer pull request)
+  - [x] 4.1 Escribir `functions/template.yaml`: bucket privado, función, permisos mínimos y CORS exacto
+  - [x] 4.2 Escribir la función con las operaciones de `design.md`, incluida `/limpiar` (solo coordinación) y la migración nueva que la apoya. Ver "Archivos sin registro"
+  - [x] 4.3 Conectar la página: subir, ver y borrar fotos, y borrar la cuenta
+  - [x] 4.4 Probar la función: sin sesión, con sesión ajena, con rutas ajenas, con archivos grandes y con otro tipo de archivo. Además: olvidar una foto sin borrar el archivo y confirmar que `/limpiar` la elimina, y que `/limpiar` rechaza a quien no es coordinación
+  - [x] 4.5 Correr las pruebas y abrir el pull request. **Detenerse**
   - _Requisitos: 2.5, 3.1 a 3.6_
 
 - [ ] 5. Ensayo en el ambiente `preview` de AWS
@@ -49,6 +49,7 @@ Orden obligatorio. **[PERSONA]** marca lo que hace quien coordina: detente, da i
   - _Requisitos: todos los de 1 a 4_
 
 - [ ] 6. Cambio final (pull request de `aws-datos` a `master`)
+  - [ ] 6.0 Revisar si hay una versión del SDK de AWS con better-auth 1.7.16 o superior (aviso GHSA-q747-mqgr-4gh7, teléfonos; no los usamos). Ver "Dependencias con avisos de seguridad" en `design.md`. No usar `npm audit fix --force`
   - [ ] 6.1 **[PERSONA]** Confirmar en Supabase que no hay sitios, conteos, reportes, cuentas ni fotos que conservar. Si los hay, detenerse y proponer cómo migrarlos
   - [ ] 6.2 Cambiar `vercel.json` para redirigir a AWS y actualizar `js/redirigir.js`, `README.md`, `privacidad.html` y las demás direcciones
   - [ ] 6.3 Reemplazar `supabase/` por la guía de administración en AWS: dar de alta, quitar, respaldar y reactivar el backend

@@ -142,6 +142,8 @@ Operaciones de la función, todas con `POST`:
 
 - Usa presigned POST, no PUT: permite exigir `content-length-range` (1,048,576 bytes en reportes y 204,800 en perfiles) y `Content-Type: image/jpeg`.
 - La función llama a la base **como quien hizo la petición**: reenvía su token con `webTokenProvider`, o usa solo la clave publicable si es visitante. No uses `service_role` para leer o autorizar fotos.
+- La carpeta y la ruta de cada foto salen de lo que devuelve la base, nunca del navegador. Si la base devuelve algo con otra forma, no se firma ni se borra nada.
+- Los registros de la función guardan solo la operación, el estado y el tiempo, y se borran a los 14 días.
 - La URL usa `AuthType: NONE` porque los vecinos reportan sin cuenta. Valida método, tamaño y forma de cada petición, y no devuelvas errores internos.
 - CORS exacto en la función y en el bucket, solo con las direcciones del ambiente. Las vistas previas de pull request cambian de dirección; prueba las fotos en la dirección fija del ambiente `preview`.
 - Bucket con bloqueo de acceso público, cifrado, solo HTTPS y `DeletionPolicy: Retain`. Los permisos de la función se limitan a esos dos prefijos.
@@ -157,14 +159,33 @@ Solución, en la fase 4:
 - Prueba: olvidar una foto sin borrar el archivo, comprobar que `/limpiar` lo elimina, y que alguien que no es coordinador recibe un rechazo y no se borra nada.
 
 ### Borrar la cuenta propia
-Reemplaza `borrar_mi_cuenta()` por `/borrar-cuenta`, que recibe el token y la contraseña:
-1. Obtiene del backend quién es la persona del token. No confía en un id enviado por el navegador.
-2. Comprueba la contraseña en el servidor con `/auth/sign-in/email`, usando el correo de esa sesión, y verifica que sea la misma cuenta. Cierra la sesión que abrió esa comprobación.
-3. Comprueba que no sea la última persona en coordinación.
-4. Borra la cuenta con `createServerAdmin().deleteUser(...)`. La cascada quita su perfil y deja sin autor sus sitios y conteos.
-5. Borra sus fotos de S3 y sus registros. Si este paso falla, `fotos_sin_uso` debe poder encontrarlas.
+Reemplaza `borrar_mi_cuenta()` por `/borrar-cuenta`, que recibe el token y la contraseña. La función de fotos hace, en este orden:
+1. Saca quién es la persona del token con `mis_datos()` (que la base valida y que ahora devuelve también el `id`). No confía en un id enviado por el navegador.
+2. Cuenta el intento con `registrar_intento_borrado()`: 5 cada 15 minutos por cuenta, guardados en la base. El backend local no limita por sí mismo los intentos de contraseña (15 seguidos dieron 401). La documentación dice que en un backend desplegado sí hay un límite por dirección, pero esa dirección sería la de la función, compartida por todos, y no se comprobó.
+3. Comprueba la contraseña en el servidor con `/auth/sign-in/email`, usando el correo de esa sesión, y verifica que sea la misma cuenta. Cierra la sesión que abrió esa comprobación con `/auth/sign-out`, mandando la cookie y el origen del propio backend. Un `Authorization: Bearer` con el token de sesión lo rechaza la pasarela.
+4. Comprueba que no sea la última persona en coordinación, antes de borrar. Si no, `deleteUser` falla con un 500 sin mensaje (punto 3 de "Puntos por comprobar").
+5. Invoca la función `EliminarCuenta`, que borra la cuenta con `createServerAdmin(...).deleteUser(...)`. La cascada quita su perfil y deja sin autor sus sitios y conteos. Un trigger marca como olvidadas sus fotos de perfil.
+6. Borra de S3 los archivos de `perfiles/<id>/`. Si este paso falla, la cuenta ya no existe y los archivos son archivos sin registro: `/limpiar` los encuentra.
 
-Este es el único uso de permisos de administrador. Necesita `amplifygen3:Connect` solo sobre la rama de base de su ambiente. Como ese permiso también da acceso completo a los datos, mantenlo en un archivo pequeño y no lo uses en ninguna otra operación. Si se puede sin complicarlo, ponlo en una función Lambda aparte.
+**Dos funciones, para limitar los permisos de administrador.** `FuncionFotos` no tiene `amplifygen3:Connect`. Solo `EliminarCuenta` lo tiene, limitado a la rama del ambiente, sin URL pública, y solo la invoca `FuncionFotos` (permiso `lambda:InvokeFunction` sobre ese único ARN). Hace una sola cosa: borrar el id que recibe.
+
+### Topes de fotos que cuentan aunque la foto se olvide
+`olvidar_fotos` no borra el registro: lo marca con `olvidada_en` y deja sin foto a los reportes y perfiles que la usaban. Por eso las autorizaciones siguen contando:
+- Reportes: 20 autorizaciones por sitio y hora, vigentes u olvidadas.
+- Perfiles: 3 fotos vigentes por persona, y además 6 autorizaciones por persona y hora, vigentes u olvidadas. Cambiar la foto de forma normal usa una autorización cada vez y sigue funcionando.
+- `fotos_visibles`, `fotos_borrables` y `fotos_sin_uso` solo miran fotos vigentes.
+- Al salir una persona del comité (la quitan o borra su cuenta), un trigger marca olvidadas sus fotos de perfil.
+- `fotos_sin_uso` solo encuentra registros vigentes sin uso. Los archivos de fotos olvidadas, de cuentas borradas o puestos sin registro los encuentra `/limpiar`. En la página, el botón de limpieza de coordinación hace las dos cosas.
+
+### Una foto de reporte no se ve ni se publica hasta pasados 6 minutos
+Cualquiera puede subir una foto sin cuenta, y solo el comité puede aceptarla para que sea pública. Pero el formulario firmado dura 5 minutos y **se puede usar varias veces con la misma ruta, y cada subida reemplaza a la anterior** (comprobado con el S3 simulado, `functions/test/integracion-local.mjs`). Sin más, un visitante podría cambiar la imagen después de que el comité la aceptó. Por eso la base (migración `foto_espera_antes_de_publicar`) hace esto:
+- `fotos_visibles` no devuelve una foto de reporte autorizada hace menos de 6 minutos, a nadie, tampoco al comité.
+- Un trigger impide pasar un reporte a `revisado = true` si su foto se autorizó hace menos de 6 minutos: "La foto todavía se está procesando. Intenta en unos minutos." Descartar el reporte (borrarlo) se permite siempre.
+- La página le dice al comité, mientras no puede ver la foto: "La foto estará lista unos minutos después del envío." Quien reporta no nota ningún paso extra.
+- Los 6 minutos son los 5 del formulario más 1 de margen (relojes y tiempos de la función). `functions/test/reglas.test.mjs` falla si `SUBIR_SEGUNDOS` llega a igualar la espera o deja menos de 30 segundos de margen. Las fotos de perfil no esperan: solo las ven el comité y su dueña.
+
+### Lo que la función no puede comprobar
+S3 no revisa el contenido: el formulario firmado exige `Content-Type: image/jpeg` y el tamaño, pero un archivo que no sea JPEG con esa etiqueta se guarda. Las fotos se sirven siempre con `ResponseContentType: image/jpeg` y solo se usan en `<img>`. Un JWT vale 15 minutos aunque la cuenta se borre; la base ya no la reconoce como miembro.
 
 ## Orden para crear el backend en AWS
 La app ya existe y se publica desde git. No la borres ni crees otra.
@@ -178,6 +199,13 @@ La app ya existe y se publica desde git. No la borres ni crees otra.
 La primera publicación aún no tiene `FOTOS_URL`. Resuélvelo para esa única vez sin debilitar la comprobación, por ejemplo con una dirección `https://` temporal.
 
 Antes de cada comando que cree, cambie o borre algo en AWS, muestra el comando, di qué hace y pide aprobación. **Nunca** ejecutes `--allow-destroy`, `backend remove`, `app delete` ni `db query` que borre datos sin una aprobación específica.
+
+## Dependencias con avisos de seguridad
+`npm audit` (en `functions/`) marca **better-auth** con el aviso [GHSA-q747-mqgr-4gh7](https://github.com/advisories/GHSA-q747-mqgr-4gh7) (gravedad alta, publicado el 22 de diciembre de 2026): los números de teléfono se pueden reclamar antes de verificarse. Llega con el SDK de AWS: `@aws-amplifygen3/auth-js@1.0.0` fija `better-auth@1.7.7`, y `backend-client-js` depende de él. La versión corregida de better-auth es la 1.7.16 (o la 1.8.0-beta.5), pero hoy el SDK solo tiene la versión 1.0.0 publicada, así que `npm audit` dice "No fix available".
+
+- **No usamos teléfonos.** La configuración de `backend.auth` no activa ningún método de teléfono ni proveedor social, y `tests/amplify.test.mjs` lo vigila. El backend lo opera AWS; el aviso afecta aquí a las copias del cliente que van en `functions/node_modules` y en `vendor/amplify-backend-1.0.0/`.
+- **Antes de la fase 6:** revisar si ya hay una versión del SDK que fije better-auth 1.7.16 o superior. Si la hay, actualizar `functions/` y volver a empaquetar `vendor/` con una carpeta nueva (ver `vendor/amplify-backend-1.0.0/LEEME.md`). Si no la hay, decidir con la persona si se acepta el aviso con esta nota o si se prueba un `overrides` de npm solo en `functions/`.
+- **No usar `npm audit fix --force`**: propone cambios que rompen el SDK.
 
 ## Costos y límites
 

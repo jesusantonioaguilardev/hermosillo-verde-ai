@@ -6,17 +6,17 @@
 //   AMPLIFY_BACKEND_URL              dirección del backend del ambiente (la pone Amplify)
 //   AMPLIFY_BACKEND_PUBLISHABLE_KEY  clave publicable del backend (la pone Amplify)
 //   FOTOS_URL                        dirección de la función de fotos (aws amplifygen3 var set FOTOS_URL ...)
-//   FOTOS_BUCKET_URL                 opcional: dirección del bucket de fotos, para ver y subir fotos (fase 4)
+//   FOTOS_BUCKET_URL                 dirección del bucket de fotos (la da template.yaml en Outputs.BucketUrl)
 //
 // En una computadora: AMPLIFY_BACKEND_URL=http://localhost:3001 AMPLIFY_BACKEND_PUBLISHABLE_KEY=hpk_v1.local \
-//   FOTOS_URL=http://localhost:3002 node herramientas/construir.mjs
+//   FOTOS_URL=http://localhost:3002 FOTOS_BUCKET_URL=http://localhost:8333 node herramientas/construir.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const PUBLICOS = ['index.html', 'metodologia.html', 'privacidad.html', 'css', 'js', 'data', 'vendor'];
 const PAGINAS = ['index.html', 'metodologia.html', 'privacidad.html'];
-const VARIABLES = ['AMPLIFY_BACKEND_URL', 'AMPLIFY_BACKEND_PUBLISHABLE_KEY', 'FOTOS_URL'];
+const VARIABLES = ['AMPLIFY_BACKEND_URL', 'AMPLIFY_BACKEND_PUBLISHABLE_KEY', 'FOTOS_URL', 'FOTOS_BUCKET_URL'];
 const LOCALES = ['localhost', '127.0.0.1'];
 
 // Sin backend es la política que llevan los archivos del repositorio y vercel.json (sin frame-ancestors: en <meta> no vale).
@@ -53,13 +53,13 @@ function origen(nombre, valor) {
 export function leerConfiguracion(env) {
     const faltan = VARIABLES.filter(nombre => !env[nombre] || !env[nombre].trim());
     if (faltan.length) {
-        throw new Error(`Falta ${faltan.join(', ')}. Amplify pone las dos primeras cuando existe el backend del ambiente; FOTOS_URL se guarda con "aws amplifygen3 var set FOTOS_URL <dirección> --env <ambiente>".`);
+        throw new Error(`Falta ${faltan.join(', ')}. Amplify pone las dos primeras cuando existe el backend del ambiente; FOTOS_URL y FOTOS_BUCKET_URL salen de template.yaml (Outputs) y se guardan con "aws amplifygen3 var set <NOMBRE> <dirección> --env <ambiente>".`);
     }
     const clave = env.AMPLIFY_BACKEND_PUBLISHABLE_KEY.trim();
     if (!/^[A-Za-z0-9._-]+$/.test(clave)) throw new Error('AMPLIFY_BACKEND_PUBLISHABLE_KEY tiene caracteres que no esperaba.');
     const backend = origen('AMPLIFY_BACKEND_URL', env.AMPLIFY_BACKEND_URL.trim());
     const funcion = origen('FOTOS_URL', env.FOTOS_URL.trim());
-    const bucket = env.FOTOS_BUCKET_URL && env.FOTOS_BUCKET_URL.trim() ? origen('FOTOS_BUCKET_URL', env.FOTOS_BUCKET_URL.trim()) : null;
+    const bucket = origen('FOTOS_BUCKET_URL', env.FOTOS_BUCKET_URL.trim());
     return { backend, funcion, bucket, clave };
 }
 
