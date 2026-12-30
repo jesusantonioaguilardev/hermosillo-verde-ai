@@ -1,6 +1,6 @@
 # Hermosillo Verde
 
-Simulador de reforestación urbana para Hermosillo. **Demo en línea:** https://hermosillo-verde-ai.vercel.app/.
+Simulador de reforestación urbana para Hermosillo. **Demo en línea:** https://hermosillo-verde.amplify.app/.
 
 Muestra en un mapa 639 colonias de la ciudad, compara qué tan caliente está cada una y sugiere cuántos árboles nativos plantar y de qué especies.
 
@@ -11,7 +11,7 @@ Muestra en un mapa 639 colonias de la ciudad, compara qué tan caliente está ca
 
 Sin clave del clima, el mapa funciona igual: solo deja de mostrar la temperatura del momento.
 
-Para guardar sitios y reportes hay que conectar Supabase: sigue [supabase/README.md](supabase/README.md). Sin eso, el mapa de colonias funciona igual.
+Los sitios y reportes se guardan en AWS. Al abrir el archivo directamente no hay conexión con esa base, pero el mapa de colonias funciona igual. Para administrar cuentas y publicar, sigue [docs/administracion.md](docs/administracion.md).
 
 ## Pitch en 1 minuto
 
@@ -55,15 +55,16 @@ js/app.js                  mapa, cálculos y diagnóstico
 js/sitios.js               sitios, conteos y reportes vecinales
 js/perfil.js               perfil, equipo y contraseña nueva
 js/datos.js                descarga de datos abiertos
-js/config.js               clave de OpenWeatherMap y direcciones del backend (las escribe herramientas/construir.mjs)
-js/redirigir.js            manda la dirección vieja de GitHub Pages a la de Vercel
-supabase/schema.sql        tablas y permisos de Supabase (se reemplaza por migrations/ al terminar la mudanza)
+js/config.js               clave de OpenWeatherMap; lee las direcciones del backend que herramientas/construir.mjs pone en index.html
+js/redirigir.js            manda la dirección vieja de GitHub Pages a la actual
 migrations/                tablas, permisos y reglas en el backend de Amplify
-functions/                 función Lambda de fotos y borrado de cuenta, y su template.yaml (AWS SAM)
+functions/                 función Lambda de fotos y borrado de cuenta, y su template.yaml
+docs/administracion.md     altas del comité, publicación y respaldo
+amplify.jsonc              publicación y cuentas en AWS Amplify
 metodologia.html           fórmulas, fuentes y límites
 privacidad.html            aviso de privacidad
 vendor/                    Leaflet, Font Awesome y el SDK del backend de Amplify, con su versión en el nombre
-vercel.json                cabeceras de seguridad de la página publicada
+vercel.json                redirige la dirección de Vercel a la actual
 data/colonias_hermosillo.js  colonias en GeoJSON
 herramientas/              programas que generan los datos del mapa y herramientas/construir.mjs, que compila la página para AWS
 ```
@@ -84,7 +85,8 @@ npm ci
 npm test
 ```
 
-Corren `supabase/schema.sql` en un Postgres en memoria y comprueban qué puede hacer cada rol. GitHub las ejecuta en cada pull request.
+Las primeras corren `migrations/` en un Postgres en memoria y comprueban qué puede hacer cada rol. GitHub las ejecuta en cada pull request.
+
 ## Licencia
 
 - **Código:** [MIT](LICENSE).

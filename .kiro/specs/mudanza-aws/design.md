@@ -207,6 +207,16 @@ Antes de cada comando que cree, cambie o borre algo en AWS, muestra el comando, 
 - **Antes de la fase 6:** revisar si ya hay una versión del SDK que fije better-auth 1.7.16 o superior. Si la hay, actualizar `functions/` y volver a empaquetar `vendor/` con una carpeta nueva (ver `vendor/amplify-backend-1.0.0/LEEME.md`). Si no la hay, decidir con la persona si se acepta el aviso con esta nota o si se prueba un `overrides` de npm solo en `functions/`.
 - **No usar `npm audit fix --force`**: propone cambios que rompen el SDK.
 
+**Resultado del ensayo (29 de diciembre de 2026):**
+- El backend ya existía desde que se creó la app: `Backend` nunca fue `null`, y los pasos 2 y 3 no hicieron falta. Las publicaciones de `preview` fallaban solo por falta de `FOTOS_URL` y `FOTOS_BUCKET_URL`.
+- Cada rama de git empujada creó su propia base en `preview`. El ambiente usa la de `aws-datos`; todo comando debe llevar `--branch-arn`, o el CLI pregunta cuál.
+- No hizo falta SAM. `aws cloudformation package` y `aws cloudformation deploy --capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND` despliegan la plantilla, desde una copia con `src/`, `package.json`, `package-lock.json`, `template.yaml` y `npm ci --omit=dev --ignore-scripts`. El conjunto se llama `hv-fotos-preview`; el código va en un bucket privado aparte.
+- La cuota de Lambda es de 10 ejecuciones: se desplegó sin reserva.
+- Página publicada con `aws amplifygen3 deploy --env preview --branch-arn <rama aws-datos>`. El entorno de compilación sí tiene Node.
+- Permisos 27 de 27, fotos y cuentas 11 de 11, `db lint` sin errores, y los registros solo guardan operación, estado y tiempo.
+- La base de `production` está vacía y sin configurar: conserva el registro abierto de fábrica. Se cierra al publicar `master` en la fase 6. Comprobarlo entonces, antes de crear cuentas.
+- El plan gratuito de la cuenta vence el 11 de junio de 2027; al vencer, AWS cierra la cuenta y guarda los datos 90 días.
+
 **Preparado antes de tocar AWS:**
 - La reserva de ejecuciones es opcional (`EjecucionesSimultaneas`, 0 de fábrica). Reservar 5 + 2 exige que a la cuenta le queden 107 sin reservar, y una cuenta nueva puede tener menos. Sin reserva, el tope es el general de la cuenta. Si la cuota alcanza, desplegar con `EjecucionesSimultaneas=5`.
 - `node tests/api-local.mjs --env preview` prueba los permisos, y `node functions/test/nube.mjs --env preview` la función, el bucket y el borrado de cuentas. Ninguno acepta `production`. Correrlos **antes** de crear cuentas reales: suponen que nadie más coordina.

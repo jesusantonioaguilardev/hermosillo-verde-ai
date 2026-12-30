@@ -10,6 +10,7 @@
 //
 // En una computadora: AMPLIFY_BACKEND_URL=http://localhost:3001 AMPLIFY_BACKEND_PUBLISHABLE_KEY=hpk_v1.local \
 //   FOTOS_URL=http://localhost:3002 FOTOS_BUCKET_URL=http://localhost:8333 node herramientas/construir.mjs
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -63,13 +64,20 @@ export function leerConfiguracion(env) {
     return { backend, funcion, bucket, clave };
 }
 
-// Cambia la línea `window.NOMBRE = '';` de js/config.js por el valor del ambiente.
-function escribirConfig(texto, valores) {
-    return Object.entries(valores).reduce((resultado, [nombre, valor]) => {
-        const linea = new RegExp(`^window\\.${nombre} = '';$`, 'm');
-        if (!linea.test(resultado)) throw new Error(`js/config.js debe tener la línea: window.${nombre} = '';`);
-        return resultado.replace(linea, () => `window.${nombre} = ${JSON.stringify(valor)};`);
-    }, texto);
+// Pone las direcciones del ambiente en la etiqueta de js/config.js: van en el mismo documento que la CSP, así nunca se mezclan dos publicaciones.
+const ETIQUETA_CONFIG = '<script src="js/config.js"></script>';
+const escapar = texto => texto.replace(/[&"<>]/g, c => `&#${c.charCodeAt(0)};`);
+function escribirDirecciones(html, { backend, clave, fotos }) {
+    if (html.split(ETIQUETA_CONFIG).length !== 2) throw new Error(`index.html debe tener una sola vez: ${ETIQUETA_CONFIG}`);
+    return html.replace(ETIQUETA_CONFIG, () => `<script src="js/config.js" data-backend="${escapar(backend)}" data-clave="${escapar(clave)}" data-fotos="${escapar(fotos)}"></script>`);
+}
+
+// Agrega ?v=<huella del contenido> a los .js y .css propios: una página nueva nunca usa una copia guardada de un archivo viejo.
+function versionar(html, salida) {
+    return html.replace(/(<(?:script|link)\b[^>]*?\b(?:src|href)=")((?:js|css|data|vendor)\/[^"?]+\.(?:js|css))(")/g, (todo, antes, ruta, despues) => {
+        const huella = createHash('sha256').update(fs.readFileSync(path.join(salida, ruta))).digest('hex').slice(0, 10);
+        return `${antes}${ruta}?v=${huella}${despues}`;
+    });
 }
 
 const META_CSP = /<meta http-equiv="Content-Security-Policy" content="[^"]*">/g;
@@ -83,19 +91,14 @@ export function construir({ env = process.env, raiz, salida } = {}) {
     fs.mkdirSync(salida, { recursive: true });
     for (const nombre of PUBLICOS) fs.cpSync(path.join(raiz, nombre), path.join(salida, nombre), { recursive: true });
 
-    const config = path.join(salida, 'js', 'config.js');
-    fs.writeFileSync(config, escribirConfig(fs.readFileSync(config, 'utf8'), {
-        AMPLIFY_BACKEND_URL: backend.completa,
-        AMPLIFY_BACKEND_PUBLISHABLE_KEY: clave,
-        FOTOS_URL: funcion.completa
-    }));
-
     const meta = `<meta http-equiv="Content-Security-Policy" content="${politica({ backend: backend.origen, funcion: funcion.origen, bucket: bucket?.origen })}">`;
     for (const pagina of PAGINAS) {
         const ruta = path.join(salida, pagina);
         const html = fs.readFileSync(ruta, 'utf8');
         if ((html.match(META_CSP) || []).length !== 1) throw new Error(`${pagina} debe tener una sola política de contenido en <meta>.`);
-        fs.writeFileSync(ruta, html.replace(META_CSP, () => meta));
+        let final = html.replace(META_CSP, () => meta);
+        if (pagina === 'index.html') final = escribirDirecciones(final, { backend: backend.completa, clave, fotos: funcion.completa });
+        fs.writeFileSync(ruta, versionar(final, salida));
     }
     return { salida, backend: backend.origen };
 }

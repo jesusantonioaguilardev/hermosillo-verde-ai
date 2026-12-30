@@ -40,19 +40,20 @@ Orden obligatorio. **[PERSONA]** marca lo que hace quien coordina: detente, da i
   - _Requisitos: 2.5, 3.1 a 3.6_
 
 - [ ] 5. Ensayo en el ambiente `preview` de AWS
-  - [ ] 5.1 Decir a la persona qué se va a crear y cuánto puede costar. **[PERSONA]** Aprobar, iniciar sesión con `aws login`, crear una alerta de presupuesto y desactivar las vistas previas de forks
-  - [ ] 5.2 Crear el backend y publicar `aws-datos` en `preview`, con el orden de `design.md`
-  - [ ] 5.3 **[PERSONA]** Instalar AWS SAM CLI. Después, desplegar la función de `preview` y volver a publicar la página
-  - [ ] 5.4 Correr `aws amplifygen3 db lint --env preview --level error`
-  - [ ] 5.5 Repetir en `preview` las pruebas de permisos y de fotos con cuentas de prueba, y borrarlas al terminar
+  - [x] 5.1 Decir a la persona qué se va a crear y cuánto puede costar. **[PERSONA]** Aprobar, iniciar sesión con `aws login`, crear una alerta de presupuesto y desactivar las vistas previas de forks
+  - [x] 5.2 Crear el backend y publicar `aws-datos` en `preview`, con el orden de `design.md`
+  - [x] 5.3 **[PERSONA]** Instalar AWS SAM CLI. Después, desplegar la función de `preview` y volver a publicar la página
+  - [x] 5.4 Correr `aws amplifygen3 db lint --env preview --level error`
+  - [x] 5.5 Repetir en `preview` las pruebas de permisos y de fotos con cuentas de prueba, y borrarlas al terminar
   - [ ] 5.6 **[PERSONA]** Probar el correo para elegir contraseña y recorrer la página. **Detenerse**
+  - [ ] 5.7 Borrar la cuenta de coordinación de prueba cuando exista la real, y las bases sobrantes de `preview` (una por rama de git), con aprobación
   - _Requisitos: todos los de 1 a 4_
 
 - [ ] 6. Cambio final (pull request de `aws-datos` a `master`)
   - [ ] 6.0 Revisar si hay una versión del SDK de AWS con better-auth 1.7.16 o superior (aviso GHSA-q747-mqgr-4gh7, teléfonos; no los usamos). Ver "Dependencias con avisos de seguridad" en `design.md`. No usar `npm audit fix --force`
   - [ ] 6.1 **[PERSONA]** Confirmar en Supabase que no hay sitios, conteos, reportes, cuentas ni fotos que conservar. Si los hay, detenerse y proponer cómo migrarlos
-  - [ ] 6.2 Cambiar `vercel.json` para redirigir a AWS y actualizar `js/redirigir.js`, `README.md`, `privacidad.html` y las demás direcciones
-  - [ ] 6.3 Reemplazar `supabase/` por la guía de administración en AWS: dar de alta, quitar, respaldar y reactivar el backend
+  - [x] 6.2 Cambiar `vercel.json` para redirigir a AWS y actualizar `js/redirigir.js`, `README.md`, `privacidad.html` y las demás direcciones
+  - [x] 6.3 Reemplazar `supabase/` por la guía de administración en AWS: dar de alta, quitar, respaldar y reactivar el backend
   - [ ] 6.4 **[PERSONA]** Elegir plan (Basic o Pro) y aprobar el cambio
   - [ ] 6.5 Fusionar solo con esa aprobación, publicar producción y desplegar su función
   - [ ] 6.6 **[PERSONA]** Crear la primera cuenta de coordinación con la guía

@@ -23,7 +23,10 @@ export function conectar(argumentos = process.argv.slice(2)) {
     }
     const info = JSON.parse(aws(['backend', 'info']));
     if (!info.BackendUrl || !info.PublishableKey) throw new Error('El backend de preview no existe o todavía no está listo.');
-    return { nube, aws, url: info.BackendUrl.replace(/\/+$/, ''), clave: info.PublishableKey };
+    // Preview tiene una base por cada rama de git: se apunta a la que usa el ambiente, o el CLI preguntaría cuál.
+    if (!info.BranchArn?.includes('/environment/preview/')) throw new Error('La rama del backend no es de preview.');
+    const enRama = (args, input) => execFileSync('aws', [...prefijo, ...args, '--branch-arn', info.BranchArn, '--output', 'json'], { input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+    return { nube, aws: enRama, url: info.BackendUrl.replace(/\/+$/, ''), clave: info.PublishableKey };
 }
 
 // Borra las cuentas que creó una prueba. Quien coordina va al final. Devuelve los correos que no se pudieron borrar:
