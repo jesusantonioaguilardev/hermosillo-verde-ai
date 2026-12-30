@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org https://wzwdfieleybtggwvklfg.supabase.co; connect-src 'self' https://wzwdfieleybtggwvklfg.supabase.co https://api.openweathermap.org; form-action 'self'; base-uri 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://api.openweathermap.org; form-action 'self'; base-uri 'none'">
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <script src="js/redirigir.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -16,7 +16,7 @@
         <p>Hermosillo Verde registra jornadas de plantación y le da seguimiento a los árboles. Pedimos los menos datos posibles y no los vendemos ni los usamos para publicidad.</p>
 
         <h2>Si solo visitas el mapa</h2>
-        <p>No necesitas cuenta y no te pedimos datos. El mapa, el clima y la base de datos se cargan desde otros servicios (OpenStreetMap, OpenWeatherMap y Supabase), que reciben tu dirección IP como cualquier página que visitas.</p>
+        <p>No necesitas cuenta y no te pedimos datos. El mapa, el clima y la base de datos se cargan desde otros servicios (OpenStreetMap, OpenWeatherMap y Amazon Web Services), que reciben tu dirección IP como cualquier página que visitas.</p>
 
         <h2>Si reportas un sitio</h2>
         <p>Guardamos el estado del sitio, tu comentario, la foto si la envías y la fecha. No pedimos tu nombre. A la foto se le quita la ubicación antes de subirla. El comité revisa cada reporte y, si lo publica, cualquiera puede verlo. No incluyas personas ni datos personales.</p>
@@ -24,7 +24,6 @@
         <h2>Si eres parte de un comité</h2>
         <ul>
             <li><strong>Correo y contraseña:</strong> sirven para entrar. Solo tú ves tu correo en la página; quien administra la base de datos también puede verlo. La contraseña se guarda cifrada y nadie puede leerla.</li>
-            <li><strong>Acceso con Google:</strong> si lo usas, Google nos confirma tu correo y nos envía tu nombre y la dirección de tu foto, que quedan guardados con tu cuenta de acceso. No los mostramos en la página, no vemos tu contraseña y no tenemos acceso a tu Gmail ni a tus archivos.</li>
             <li><strong>Nombre, comité y foto opcional:</strong> solo los ven las demás personas del comité.</li>
             <li><strong>Sitios y conteos que registras:</strong> son públicos, con el nombre del comité que escribas en ellos.</li>
         </ul>
@@ -35,7 +34,7 @@
         <p>En <strong>Sitios &gt; Mi perfil</strong> puedes corregir tus datos, descargarlos, quitar tu foto y borrar tu cuenta. Al borrarla, los sitios que registraste se conservan sin relación contigo. Para retirar un reporte o cualquier otra duda, habla con tu comité.</p>
 
         <h2>Dónde se guardan</h2>
-        <p>En Supabase, con acceso restringido según el rol de cada persona. Tu sesión se guarda en tu navegador hasta que la cierras.</p>
+        <p>En los servidores de Amazon Web Services en Estados Unidos, con acceso restringido según el rol de cada persona. Tu sesión se guarda en tu navegador hasta que la cierras.</p>
     </main>
 </body>
 </html>

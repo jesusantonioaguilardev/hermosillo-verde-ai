@@ -5,3 +5,10 @@ node_modules/
 herramientas/datos/
 __pycache__/
 dist/
+
+.secrets/
+/amplify.local.json
+
+# Lo que escribe SAM al desplegar: lleva el número de cuenta de AWS
+functions/samconfig.toml
+functions/.aws-sam/

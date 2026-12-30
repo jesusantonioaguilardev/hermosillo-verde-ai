@@ -1,6 +1,6 @@
 // Sitios de plantación, conteos de árboles vivos y reportes vecinales.
 // Usa de app.js: mapa, mostrarPestana. Comparte window.Panel con perfil.js.
-// Los permisos viven en supabase/schema.sql.
+// Los permisos viven en migrations/. Las fotos pasan por la función de fotos (functions/).
 (function () {
     const ESPECIES = {
         mezquite: 'Mezquite',
@@ -47,48 +47,34 @@
         capaSitios = L.layerGroup().addTo(mapa);
         mapa.on('click', alTocarMapa);
 
-        if (!window.SUPABASE_URL || !window.SUPABASE_ANON_KEY) {
-            pintar(encabezado(), aviso('Falta conectar la base de datos. Sigue los pasos de supabase/README.md.'));
+        if (!window.AMPLIFY_BACKEND_URL || !window.AMPLIFY_BACKEND_PUBLISHABLE_KEY) {
+            pintar(encabezado(), aviso('Falta conectar el backend. Las direcciones las escribe herramientas/construir.mjs al compilar la página.'));
             return;
         }
-        if (!window.supabase) {
+        if (!window.AmplifyBackend) {
             pintar(encabezado(), aviso('No se pudo cargar la conexión con la base de datos. Revisa tu internet y recarga.', 'error'));
             return;
         }
 
-        // Google vuelve con ?code= y los correos con #type=; createClient limpia la dirección al leerla.
+        // El enlace del correo trae ?token=. Se quita de la dirección en cuanto se lee, para que no quede en el historial.
         const consulta = new URLSearchParams(window.location.search);
-        const enlace = new URLSearchParams(window.location.hash.slice(1));
-        const esCorreo = ['invite', 'recovery'].includes(enlace.get('type'));
-        const fallo = consulta.has('error') ? consulta : enlace.has('error') ? enlace : null;
+        const token = consulta.get('token');
+        if (token) history.replaceState(null, '', window.location.pathname);
 
-        db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY, {
-            auth: { flowType: esCorreo ? 'implicit' : 'pkce', detectSessionInUrl: !fallo }
+        // El backend está en otra dirección: la sesión se guarda en el navegador y la página la manda en una cabecera.
+        db = window.AmplifyBackend.createClient(window.AMPLIFY_BACKEND_URL, window.AMPLIFY_BACKEND_PUBLISHABLE_KEY, {
+            auth: { authMode: 'token', sessionStore: 'localStorage', locale: 'es' },
+            global: { fetch: fetchVigilado }
         });
         document.getElementById('btn-cuenta').addEventListener('click', () => {
             if (!usuario) return verAcceso();
             pintarCuenta(el('h2', {}, 'Mi perfil'), el('p', { class: 'nota' }, 'Cargando...'));
             Panel.verPerfil();
         });
-        const { data } = await db.auth.getSession();
-        await cargarMiembro(data.session);
+        await cargarMiembro(await leerSesion());
         await cargarSitios();
 
-        if (fallo) {
-            history.replaceState(null, '', window.location.pathname);
-            verAcceso(mensajeAcceso(fallo));
-            return;
-        }
-        if (usuario && esCorreo) {
-            Panel.verCrearClave();
-            return;
-        }
-        if (consulta.has('code')) {
-            history.replaceState(null, '', window.location.pathname);
-            if (!usuario) verAcceso('No se pudo completar el acceso con Google. Intenta de nuevo.');
-            else if (!Panel.alVolverDeGoogle()) entrar();
-            return;
-        }
+        if (token) return Panel.verNuevaClave(token);
         verLista();
 
         const idReporte = new URLSearchParams(window.location.search).get('reportar');
@@ -96,7 +82,41 @@
         if (sitio) abrirChat(sitio);
     }
 
+    // ---------- Sesión terminada ----------
+
+    // Si el backend rechaza el token de una persona que había entrado (401), su sesión ya no sirve.
+    // Se actualiza la página como visitante y se le ofrece entrar de nuevo.
+    async function fetchVigilado(entrada, opciones) {
+        const respuesta = await fetch(entrada, opciones);
+        if (respuesta.status === 401 && usuario && !String(entrada?.url ?? entrada).includes('/auth/sign-in')) alTerminarSesion();
+        return respuesta;
+    }
+
+    let terminando = false;
+    async function alTerminarSesion() {
+        if (terminando) return;
+        terminando = true;
+        try {
+            await cargarMiembro(null); // antes de cerrar: así el 401 de cerrar una sesión muerta no vuelve a entrar aquí
+            await db.auth.signOut().catch(() => {});
+            await cargarSitios();
+            verAcceso('Tu sesión terminó. Vuelve a entrar.');
+        } finally {
+            terminando = false;
+        }
+    }
+
     // ---------- Datos ----------
+
+    // Sin conexión no hay sesión que leer: la página sigue como visitante.
+    async function leerSesion() {
+        try {
+            const { data } = await db.auth.getSession();
+            return data?.session ?? null;
+        } catch (e) {
+            return null;
+        }
+    }
 
     async function cargarMiembro(sesion) {
         usuario = sesion ? sesion.user : null;
@@ -164,12 +184,76 @@
         });
     }
 
-    function mensajeError(error) {
+    // Una corrección o un borrado sin permiso no da error: cambia 0 filas. Se pide la fila de vuelta (.select) para notarlo.
+    function sinPermiso({ data, error }) {
+        return error || (data && data.length ? null : { code: '42501' });
+    }
+
+    // La base rechaza con 409 WRITE_CONFLICT tanto un dato repetido como una inserción sin permiso.
+    // "repetido" es lo que significa en ese formulario (por ejemplo, un conteo de la misma fecha).
+    function mensajeError(error, repetido) {
+        if (error.mensaje) return error.mensaje; // lo dijo la función de fotos, en español
+        if (error.code === 'invalid_credential') return 'Tu sesión terminó. Vuelve a entrar.';
         if (error.code === 'P0001') return error.message;
-        if (error.code === '23505') return 'Ya hay un conteo de este sitio en esa fecha.';
-        if (error.code === '42501') return 'Tu cuenta no tiene permiso para hacer esto.';
+        if (error.code === '23505' || (error.code === 'WRITE_CONFLICT' && repetido)) return repetido || 'Ya existe un registro igual.';
+        if (['42501', 'WRITE_CONFLICT', 'PGRST116'].includes(error.code)) return 'Tu cuenta no tiene permiso para hacer esto.';
         if (error.code === '23514') return 'Algún dato no es válido. Revísalo e intenta de nuevo.';
+        if (error.status === 0 || error.code === '') return 'No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.';
         return 'No se pudo completar. Revisa tu conexión e intenta de nuevo.';
+    }
+
+    // ---------- Fotos: la función firma, la base decide ----------
+
+    // Devuelve { datos } o { error: { status, mensaje } }. Con sesión, manda su token; sin ella, entra como visitante.
+    async function pedirFuncion(ruta, cuerpo) {
+        const cabeceras = { 'content-type': 'application/json' };
+        const sesion = usuario ? await leerSesion() : null;
+        if (sesion) cabeceras.authorization = `Bearer ${sesion.access_token}`;
+        let respuesta;
+        try {
+            respuesta = await fetch(`${window.FOTOS_URL}${ruta}`, { method: 'POST', headers: cabeceras, body: JSON.stringify(cuerpo) });
+        } catch (e) {
+            return { error: { status: 0 } };
+        }
+        const datos = await respuesta.json().catch(() => ({}));
+        if (respuesta.status === 401 && usuario) alTerminarSesion();
+        return respuesta.ok ? { datos } : { error: { status: respuesta.status, mensaje: datos.mensaje } };
+    }
+
+    // Pide permiso, y sube la foto al bucket con el formulario firmado (ruta, tipo y tamaño fijos). Devuelve { ruta } o { error }.
+    async function subirFoto(carpeta, foto, sitio) {
+        const { datos, error } = await pedirFuncion('/subir', { carpeta, ...(sitio && { sitio }) });
+        if (error) return { error };
+        const formulario = new FormData();
+        Object.entries(datos.campos).forEach(([clave, valor]) => formulario.append(clave, valor));
+        formulario.append('file', foto, 'foto.jpg'); // el archivo va al final, como pide S3
+        try {
+            const respuesta = await fetch(datos.url, { method: 'POST', body: formulario });
+            if (!respuesta.ok) return { error: { status: respuesta.status, mensaje: 'No se pudo subir la foto. Intenta con otra o sin foto.' } };
+        } catch (e) {
+            return { error: { status: 0 } };
+        }
+        return { ruta: datos.ruta };
+    }
+
+    // { ruta: enlace temporal } de las fotos que esta persona puede ver. Si algo falla, simplemente no hay fotos.
+    async function verFotos(carpeta, rutas) {
+        const enlaces = {};
+        for (let i = 0; i < rutas.length; i += 50) {
+            const { datos } = await pedirFuncion('/ver', { carpeta, rutas: rutas.slice(i, i + 50) });
+            if (datos) Object.assign(enlaces, datos.fotos);
+        }
+        return enlaces;
+    }
+
+    // Devuelve cuántas se borraron. Lo que no se pueda borrar lo recoge después "Limpieza" (coordinación).
+    async function borrarFotos(carpeta, rutas) {
+        let borradas = 0;
+        for (let i = 0; i < rutas.length; i += 50) {
+            const { datos } = await pedirFuncion('/borrar', { carpeta, rutas: rutas.slice(i, i + 50) });
+            if (datos) borradas += datos.borradas;
+        }
+        return borradas;
     }
 
     // ---------- Utilidades de pantalla ----------
@@ -268,7 +352,9 @@
             encabezado(),
             mensaje && aviso(mensaje, tipo),
             usuario && !miembro && !errorMiembro && aviso('Tu cuenta todavía no está dada de alta en el comité. En "Mi perfil" ves qué falta.'),
-            errorCarga && aviso('No se pudieron cargar los sitios. Revisa tu conexión y recarga la página.', 'error'),
+            errorCarga && el('div', {},
+                aviso('Los datos de los sitios no responden: el servicio puede estar en pausa o sin conexión. El mapa de colonias sigue funcionando. Intenta de nuevo en un minuto.', 'error'),
+                boton('Reintentar', evento => conEspera(evento.target, async () => { await cargarSitios(); verLista(); }))),
             el('div', { class: 'resumen' },
                 el('div', {}, el('strong', {}, String(sitios.length)), 'sitios'),
                 el('div', {}, el('strong', {}, plantados.toLocaleString('es-MX')), 'plantados'),
@@ -295,36 +381,58 @@
 
     // ---------- Acceso ----------
 
-    function verAcceso(error) {
+    function verAcceso(mensaje, tipo = 'error') {
         terminarUbicacion();
-        const estado = el('div', {}, error && aviso(error, 'error'));
-        const google = el('button', { type: 'button', class: 'btn google', onclick: () => conEspera(google, async () => {
-            const fallo = await entrarConGoogle();
-            if (fallo) estado.replaceChildren(aviso(fallo, 'error'));
-        }) }, el('img', { src: 'img/google.svg', alt: '', width: 20, height: 20 }), 'Continuar con Google');
+        const estado = el('div', {}, mensaje && aviso(mensaje, tipo));
         const enviar = el('button', { type: 'submit', class: 'btn primario' }, 'Entrar');
         const form = el('form', { onsubmit: evento => {
             evento.preventDefault();
             conEspera(enviar, async () => {
-                const { data, error } = await db.auth.signInWithPassword({ email: form.correo.value.trim(), password: form.clave.value });
+                const { error } = await db.auth.signIn.email({ email: form.correo.value.trim(), password: form.clave.value });
                 if (error) {
-                    estado.replaceChildren(aviso(error.status === 400
-                        ? 'El correo o la contraseña no coinciden.'
+                    estado.replaceChildren(aviso(error.status === 0 ? mensajeError(error)
+                        : [400, 401].includes(error.status) ? 'El correo o la contraseña no coinciden.'
                         : 'No se pudo entrar. Revisa tu conexión e intenta de nuevo.', 'error'));
                     return;
                 }
-                await cargarMiembro(data.session);
+                await cargarMiembro(await leerSesion());
                 await cargarSitios();
                 entrar();
             });
         } },
             campo('Correo', { name: 'correo', type: 'email', required: true, autocomplete: 'username' }),
             campo('Contraseña', { name: 'clave', type: 'password', required: true, autocomplete: 'current-password' }),
-            el('div', { class: 'fila' }, enviar, boton('Cancelar', () => verLista())));
+            el('div', { class: 'fila' }, enviar, boton('Cancelar', () => verLista())),
+            boton('Olvidé mi contraseña', () => verOlvide(), 'enlace'));
 
         pintarCuenta(el('h2', {}, 'Iniciar sesión'),
             el('p', { class: 'nota' }, 'Es para personas del comité. Para reportar un sitio no necesitas cuenta.'),
-            estado, google, el('p', { class: 'separador' }, 'o con tu correo'), form);
+            estado, form);
+    }
+
+    function verOlvide() {
+        const estado = el('div');
+        const enviar = el('button', { type: 'submit', class: 'btn primario' }, 'Enviar enlace');
+        const form = el('form', { onsubmit: evento => {
+            evento.preventDefault();
+            conEspera(enviar, async () => {
+                const { error } = await db.auth.requestPasswordReset({ email: form.correo.value.trim(), redirectTo: `${window.location.origin}/` });
+                // El backend responde igual exista o no la cuenta, y aquí también: solo se avisa de fallas que no dependen de la cuenta.
+                if (error) {
+                    estado.replaceChildren(aviso(error.status === 0 ? mensajeError(error)
+                        : error.status === 429 ? 'Pediste varios enlaces seguidos. Espera un minuto e intenta de nuevo.'
+                        : 'No se pudo enviar el enlace. Intenta de nuevo en unos minutos.', 'error'));
+                    return;
+                }
+                estado.replaceChildren(aviso('Si ese correo tiene cuenta, en unos minutos te llega un enlace para elegir una contraseña nueva. Revisa también la carpeta de spam.', 'ok'));
+            });
+        } },
+            campo('Correo de tu cuenta', { name: 'correo', type: 'email', required: true, autocomplete: 'username' }),
+            estado,
+            el('div', { class: 'fila' }, enviar, boton('Volver', () => verAcceso())));
+
+        pintarCuenta(el('h2', {}, 'Olvidé mi contraseña'),
+            el('p', { class: 'nota' }, 'Te mandamos un enlace al correo para elegir una contraseña nueva. Dura una hora.'), form);
     }
 
     // Quien entra por primera vez llega a su perfil: para completarlo o para ver que falta su alta.
@@ -332,32 +440,6 @@
         if (!miembro) Panel.verPerfil();
         else if (!miembro.comite) Panel.verPerfil('Ya entraste. Completa tu perfil para empezar.');
         else verLista();
-    }
-
-    // Devuelve un mensaje si no se pudo; si todo va bien, la página cambia a la de Google.
-    async function entrarConGoogle(correo) {
-        try {
-            const respuesta = await fetch(`${window.SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: window.SUPABASE_ANON_KEY } });
-            if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
-            if (!(await respuesta.json()).external.google) return 'El acceso con Google todavía no está activado. Entra con tu correo.';
-        } catch (e) {
-            return 'No se pudo conectar. Revisa tu internet e intenta de nuevo.';
-        }
-        const { error } = await db.auth.signInWithOAuth({
-            provider: 'google',
-            options: {
-                redirectTo: `${window.location.origin}/`,
-                queryParams: { prompt: 'select_account', ...(correo && { login_hint: correo }) }
-            }
-        });
-        return error ? 'No se pudo abrir el acceso con Google. Intenta de nuevo.' : null;
-    }
-
-    function mensajeAcceso(parametros) {
-        const codigo = parametros.get('error_code');
-        if (codigo === 'signup_disabled') return 'Esa cuenta de Google no está dada de alta. Pídele a quien coordina que te agregue con ese mismo correo.';
-        if (codigo === 'otp_expired') return 'El enlace ya venció o ya se usó. Pide uno nuevo a quien coordina.';
-        return 'No se completó el acceso. Intenta de nuevo.';
     }
 
     async function salir() {
@@ -578,12 +660,11 @@
         const borrar = esCoordinador() && boton('Borrar', () => {
             if (!window.confirm(`¿Borrar "${sitio.nombre}" con todos sus conteos, reportes y fotos? No se puede deshacer.`)) return;
             conEspera(borrar, async () => {
-                const { data, error: fallo } = await db.from('reportes').select('foto_path').eq('sitio_id', sitio.id);
-                if (fallo) return window.alert(mensajeError(fallo));
-                const fotos = data.map(r => r.foto_path).filter(Boolean);
-                const { error } = await db.from('sitios').delete().eq('id', sitio.id);
+                const { data: reportes } = await db.from('reportes').select('foto_path').eq('sitio_id', sitio.id);
+                const error = sinPermiso(await db.from('sitios').delete().eq('id', sitio.id).select('id'));
                 if (error) return window.alert(mensajeError(error));
-                if (fotos.length) await db.storage.from('reportes').remove(fotos);
+                const fotos = (reportes || []).map(r => r.foto_path).filter(Boolean);
+                if (fotos.length) await borrarFotos('reportes', fotos);
                 await cargarSitios();
                 verLista('Sitio borrado.');
             });
@@ -599,7 +680,7 @@
         const borrar = esCoordinador() && boton('Borrar', () => {
             if (!window.confirm(`¿Borrar el conteo del ${fechaLarga(conteo.fecha)}? No se puede deshacer.`)) return;
             conEspera(borrar, async () => {
-                const { error } = await db.from('conteos').delete().eq('id', conteo.id);
+                const error = sinPermiso(await db.from('conteos').delete().eq('id', conteo.id).select('id'));
                 if (error) return window.alert(mensajeError(error));
                 await cargarSitios();
                 verSitio(sitio.id, 'Conteo borrado.');
@@ -615,10 +696,11 @@
             evento.preventDefault();
             conEspera(enviar, async () => {
                 const datos = { fecha: form.fecha.value, vivos: Number(form.vivos.value) };
-                const { error } = await (anterior
-                    ? db.from('conteos').update(datos).eq('id', anterior.id)
+                const resultado = await (anterior
+                    ? db.from('conteos').update(datos).eq('id', anterior.id).select('id')
                     : db.from('conteos').insert({ sitio_id: sitio.id, ...datos }));
-                if (error) return estado.replaceChildren(aviso(mensajeError(error), 'error'));
+                const error = anterior ? sinPermiso(resultado) : resultado.error;
+                if (error) return estado.replaceChildren(aviso(mensajeError(error, 'Ya hay un conteo de este sitio en esa fecha.'), 'error'));
                 await cargarSitios();
                 verSitio(sitio.id, anterior ? 'Conteo corregido.' : 'Conteo guardado.');
             });
@@ -637,18 +719,16 @@
         if (error) return [aviso('No se pudieron cargar los reportes.', 'error')];
         if (!data.length) return [el('p', { class: 'nota' }, 'Todavía no hay reportes publicados.')];
 
-        const rutas = data.map(r => r.foto_path).filter(Boolean);
-        const fotos = {};
-        if (rutas.length) {
-            const { data: firmadas } = await db.storage.from('reportes').createSignedUrls(rutas, 3600);
-            (firmadas || []).forEach(f => { if (f.signedUrl) fotos[f.path] = f.signedUrl; });
-        }
+        const fotos = await verFotos('reportes', data.map(r => r.foto_path).filter(Boolean));
+
         return data.map(r => el('div', { class: 'reporte' },
             el('strong', {}, ESTADOS[r.estado]),
             el('p', { class: 'nota' }, new Date(r.creado_en).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Hermosillo' }),
                 r.revisado ? '' : ' · Sin revisar: solo lo ven los comités'),
             r.comentario && el('p', {}, r.comentario),
             fotos[r.foto_path] && el('img', { src: fotos[r.foto_path], alt: `Foto del reporte: ${ESTADOS[r.estado].toLowerCase()}`, loading: 'lazy' }),
+            // La base no deja ver una foto de reporte hasta pasados unos minutos de su envío (migrations/…foto_espera…).
+            miembro && r.foto_path && !fotos[r.foto_path] && el('p', { class: 'nota' }, 'La foto estará lista unos minutos después del envío.'),
             miembro && !r.revisado && el('div', { class: 'fila' },
                 boton('Publicar', evento => conEspera(evento.target, () => revisarReporte(sitio, r, true))),
                 boton('Descartar', evento => {
@@ -657,14 +737,10 @@
     }
 
     async function revisarReporte(sitio, reporte, publicar) {
-        let error = null;
-        if (publicar) {
-            ({ error } = await db.from('reportes').update({ revisado: true }).eq('id', reporte.id));
-        } else {
-            if (reporte.foto_path) ({ error } = await db.storage.from('reportes').remove([reporte.foto_path]));
-            if (!error) ({ error } = await db.from('reportes').delete().eq('id', reporte.id));
-        }
+        const consulta = publicar ? db.from('reportes').update({ revisado: true }) : db.from('reportes').delete();
+        const error = sinPermiso(await consulta.eq('id', reporte.id).select('id'));
         if (error) return window.alert(mensajeError(error));
+        if (!publicar && reporte.foto_path) await borrarFotos('reportes', [reporte.foto_path]);
         await cargarSitios();
         verSitio(sitio.id, publicar ? 'Reporte publicado.' : 'Reporte descartado.');
     }
@@ -766,8 +842,7 @@
     async function enviarReporte(reporte) {
         // Si el envío falla después de subir la foto, el reintento reutiliza la misma ruta.
         if (reporte.foto && !reporte.ruta) {
-            const ruta = `${reporte.sitio.id}/${crypto.randomUUID()}.jpg`;
-            const { error } = await db.storage.from('reportes').upload(ruta, reporte.foto, { contentType: 'image/jpeg' });
+            const { ruta, error } = await subirFoto('reportes', reporte.foto, reporte.sitio.id);
             if (error) return error;
             reporte.ruta = ruta;
         }
@@ -805,15 +880,21 @@
     }
 
     window.Panel = {
-        el, boton, aviso, campo, pintar, pintarCuenta, conEspera, mensajeError, reducirFoto, verLista, verAcceso, salir, entrarConGoogle,
+        el, boton, aviso, campo, pintar, pintarCuenta, conEspera, mensajeError, sinPermiso, reducirFoto, verLista, verAcceso, salir, pedirFuncion, subirFoto, verFotos, borrarFotos,
         get db() { return db; },
         get usuario() { return usuario; },
         get miembro() { return miembro; },
         get errorMiembro() { return errorMiembro; },
         get sitios() { return sitios; },
         async recargarMiembro() {
-            const { data } = await db.auth.getSession();
-            await cargarMiembro(data.session);
+            await cargarMiembro(await leerSesion());
+        },
+        // Después de borrar la cuenta: se olvida la sesión sin avisar que "terminó" y se vuelve a la lista como visitante.
+        async cuentaBorrada() {
+            await cargarMiembro(null);
+            await db.auth.signOut().catch(() => {});
+            await cargarSitios();
+            verLista('Tu cuenta y tu perfil se borraron.');
         },
         sigueEn: numero => vista === numero,
         salirDeCuenta: () => { if (enCuenta) verLista(); }

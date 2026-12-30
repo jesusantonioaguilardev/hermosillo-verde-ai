@@ -1,0 +1,21 @@
+{
+  "name": "hermosillo-verde-fotos",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Función Lambda que firma las subidas y descargas de fotos, y borra la cuenta propia. Las reglas viven en la base de datos.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "dependencies": {
+    "@aws-amplifygen3/auth-js": "1.0.0",
+    "@aws-amplifygen3/backend-client-js": "1.0.0",
+    "@aws-sdk/client-lambda": "3.1199.0",
+    "@aws-sdk/client-s3": "3.1199.0",
+    "@aws-sdk/s3-presigned-post": "3.1199.0",
+    "@aws-sdk/s3-request-presigner": "3.1199.0"
+  }
+}

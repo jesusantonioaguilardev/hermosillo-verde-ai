@@ -1,15 +1,15 @@
-// Perfil del comité: contraseña inicial, datos propios, foto y equipo.
-// Usa window.Panel de sitios.js. Los permisos viven en supabase/schema.sql.
+// Perfil del comité: contraseña nueva, datos propios, foto y equipo.
+// Usa window.Panel de sitios.js. Los permisos viven en migrations/; las fotos y el borrado de la cuenta pasan por la función de fotos.
 (function () {
     const P = window.Panel;
     const { el, boton, aviso, campo } = P;
     const CLAVE_MINIMA = 10;
-    const MARCA_BORRAR = 'hv-borrar-cuenta';
     const ROLES = { comite: 'Comité', coordinador: 'Coordinación' };
 
-    // ---------- Contraseña inicial ----------
+    // ---------- Contraseña nueva ----------
 
-    P.verCrearClave = function () {
+    // Se llega desde el enlace del correo ("Olvidé mi contraseña" o la primera vez): el enlace trae el token.
+    P.verNuevaClave = function (token) {
         const estado = el('div');
         const enviar = el('button', { type: 'submit', class: 'btn primario' }, 'Guardar contraseña');
         const form = el('form', { onsubmit: evento => {
@@ -18,24 +18,25 @@
                 return estado.replaceChildren(aviso('Las contraseñas no coinciden.', 'error'));
             }
             P.conEspera(enviar, async () => {
-                const { error } = await P.db.auth.updateUser({ password: form.clave.value });
-                if (error) return estado.replaceChildren(aviso(errorClave(error), 'error'));
-                if (P.miembro) P.verPerfil('Contraseña guardada. Revisa tu perfil.');
-                else verSinAlta('Contraseña guardada.');
+                const { error } = await P.db.auth.resetPassword({ token, newPassword: form.clave.value });
+                if (error) {
+                    return estado.replaceChildren(aviso(errorClave(error), 'error'),
+                        error.code === 'INVALID_TOKEN' && boton('Pedir otro enlace', () => P.verAcceso()));
+                }
+                P.verAcceso('Contraseña guardada. Entra con tu correo y tu contraseña nueva.', 'ok');
             });
         } },
-            el('input', { type: 'email', class: 'hidden', autocomplete: 'username', value: P.usuario.email, readonly: '' }),
-            campo(`Contraseña (mínimo ${CLAVE_MINIMA} caracteres)`, { name: 'clave', type: 'password', required: true, minlength: CLAVE_MINIMA, autocomplete: 'new-password' }),
+            campo(`Contraseña nueva (mínimo ${CLAVE_MINIMA} caracteres)`, { name: 'clave', type: 'password', required: true, minlength: CLAVE_MINIMA, autocomplete: 'new-password' }),
             campo('Repite la contraseña', { name: 'repetir', type: 'password', required: true, autocomplete: 'new-password' }),
             estado, enviar);
 
-        P.pintarCuenta(el('h2', {}, 'Crea tu contraseña'),
-            el('p', { class: 'nota' }, `Cuenta: ${P.usuario.email}. Usa una que no tengas en otro sitio.`), form);
+        P.pintarCuenta(el('h2', {}, 'Elige tu contraseña'),
+            el('p', { class: 'nota' }, 'Usa una que no tengas en otro sitio.'), form);
     };
 
     function errorClave(error) {
-        if (error.code === 'weak_password') return 'Esa contraseña es muy débil. Prueba con una más larga.';
-        if (error.code === 'same_password') return 'Escribe una contraseña distinta a la anterior.';
+        if (error.code === 'PASSWORD_TOO_SHORT') return `Esa contraseña es muy corta. Usa ${CLAVE_MINIMA} caracteres o más.`;
+        if (error.code === 'INVALID_TOKEN') return 'El enlace ya venció o ya se usó. Pide uno nuevo con "Olvidé mi contraseña".';
         return P.mensajeError(error);
     }
 
@@ -58,7 +59,7 @@
     P.verPerfil = async function (mensaje) {
         await P.recargarMiembro();
         const yo = P.miembro;
-        if (!P.usuario) return P.verAcceso('Tu sesión terminó. Entra de nuevo.');
+        if (!P.usuario) return P.verAcceso('Tu sesión terminó. Vuelve a entrar.');
         if (!yo) return verSinAlta();
 
         const estado = el('div');
@@ -68,9 +69,9 @@
         const form = el('form', { onsubmit: evento => {
             evento.preventDefault();
             P.conEspera(guardar, async () => {
-                const { error } = await P.db.from('miembros')
+                const error = P.sinPermiso(await P.db.from('miembros')
                     .update({ nombre: form.nombre.value.trim(), comite: form.comite.value.trim() || null })
-                    .eq('usuario_id', yo.usuario_id);
+                    .eq('usuario_id', yo.usuario_id).select('usuario_id'));
                 if (error) return estado.replaceChildren(aviso(P.mensajeError(error), 'error'));
                 P.verPerfil('Cambios guardados.');
             });
@@ -106,46 +107,36 @@
         if (!P.sigueEn(vista)) return;
         if (error) return equipo.replaceChildren(aviso('No se pudo cargar el equipo.', 'error'));
 
-        const fotos = await firmarFotos(data);
+        const fotos = await P.verFotos('perfiles', data.map(m => m.foto_path).filter(Boolean));
         if (!P.sigueEn(vista)) return;
         ponerFoto(avatarPropio, fotos[yo.foto_path]);
         equipo.replaceChildren(...data.map(m => filaMiembro(m, yo, fotos[m.foto_path])));
         if (yo.rol === 'coordinador') ofrecerLimpieza(limpieza);
     };
 
-    // Fotos que se subieron sin terminar el reporte, o que quedaron de una cuenta borrada.
-    async function ofrecerLimpieza(nodo) {
-        const { data, error } = await P.db.rpc('fotos_sin_uso');
-        if (error || !data.length) return;
-        const cuantas = data.length === 1 ? '1 foto que ya no usa nadie' : `${data.length} fotos que ya no usa nadie`;
-        const borrar = boton('Borrarlas', () => P.conEspera(borrar, async () => {
-            for (const bucket of ['reportes', 'perfiles']) {
-                const rutas = data.filter(f => f.bucket === bucket).map(f => f.ruta);
-                if (!rutas.length) continue;
-                const { error: fallo } = await P.db.storage.from(bucket).remove(rutas);
-                if (fallo) return window.alert('No se pudieron borrar todas. Intenta de nuevo.');
+    // Fotos que se subieron sin terminar el reporte, o que quedaron de cuentas que se fueron: se borran sus archivos.
+    function ofrecerLimpieza(nodo) {
+        const borrar = boton('Buscar y borrar fotos sin uso', () => P.conEspera(borrar, async () => {
+            let total = 0;
+            const { data, error } = await P.db.rpc('fotos_sin_uso');
+            if (error) return window.alert(P.mensajeError(error));
+            for (const carpeta of ['reportes', 'perfiles']) {
+                total += await P.borrarFotos(carpeta, data.filter(f => f.bucket === carpeta).map(f => f.ruta));
             }
-            P.verPerfil('Fotos sin uso borradas.');
-        }), 'peligro');
-        nodo.replaceChildren(el('h3', {}, 'Limpieza'), el('p', { class: 'nota' }, `Hay ${cuantas}: reportes sin terminar o cuentas borradas.`), borrar);
-    }
-
-    function avatar(miembro, clase = '') {
-        const iniciales = miembro.nombre.trim().split(/\s+/).slice(0, 2).map(p => [...p][0].toUpperCase()).join('');
-        return el('div', { class: `avatar ${clase}`, 'aria-hidden': 'true' }, iniciales);
+            const { datos, error: fallo } = await P.pedirFuncion('/limpiar', {});
+            if (fallo) return window.alert(P.mensajeError(fallo));
+            total += datos.borradas;
+            P.verPerfil(total ? `Se borraron ${total} ${total === 1 ? 'foto sin uso' : 'fotos sin uso'}.` : 'No había fotos sin uso.');
+        }));
+        nodo.replaceChildren(el('h3', {}, 'Limpieza'),
+            el('p', { class: 'nota' }, 'Reportes sin terminar y cuentas que ya no están dejan fotos que nadie usa. Solo se borran las de más de una hora.'), borrar);
     }
 
     function ponerFoto(nodo, url) {
         if (url) nodo.replaceChildren(el('img', { src: url, alt: '' }));
     }
 
-    async function firmarFotos(miembros) {
-        const rutas = miembros.map(m => m.foto_path).filter(Boolean);
-        if (!rutas.length) return {};
-        const { data } = await P.db.storage.from('perfiles').createSignedUrls(rutas, 600);
-        return Object.fromEntries((data || []).filter(f => f.signedUrl).map(f => [f.path, f.signedUrl]));
-    }
-
+    // Sube la nueva (la base autoriza y cuenta cada subida), la pone en el perfil y borra la anterior.
     async function cambiarFoto(yo, archivo) {
         let ruta = null;
         if (archivo) {
@@ -155,16 +146,20 @@
             } catch (e) {
                 return window.alert('No se pudo abrir esa imagen. Prueba con otra.');
             }
-            ruta = `${yo.usuario_id}/${crypto.randomUUID()}.jpg`;
-            const { error } = await P.db.storage.from('perfiles').upload(ruta, foto, { contentType: 'image/jpeg' });
-            if (error) return window.alert('No se pudo subir la foto. Intenta de nuevo.');
+            const subida = await P.subirFoto('perfiles', foto);
+            if (subida.error) return window.alert(P.mensajeError(subida.error));
+            ruta = subida.ruta;
         }
-
-        const { error } = await P.db.from('miembros').update({ foto_path: ruta }).eq('usuario_id', yo.usuario_id);
+        const error = P.sinPermiso(await P.db.from('miembros').update({ foto_path: ruta }).eq('usuario_id', yo.usuario_id).select('usuario_id'));
         const sobrante = error ? ruta : yo.foto_path;
-        if (sobrante) await P.db.storage.from('perfiles').remove([sobrante]);
+        if (sobrante) await P.borrarFotos('perfiles', [sobrante]);
         if (error) return window.alert(P.mensajeError(error));
         P.verPerfil(archivo ? 'Foto actualizada.' : 'Foto eliminada.');
+    }
+
+    function avatar(miembro, clase = '') {
+        const iniciales = miembro.nombre.trim().split(/\s+/).slice(0, 2).map(p => [...p][0].toUpperCase()).join('');
+        return el('div', { class: `avatar ${clase}`, 'aria-hidden': 'true' }, iniciales);
     }
 
     // ---------- Equipo ----------
@@ -191,7 +186,6 @@
             P.conEspera(quitar, async () => {
                 const { error } = await P.db.rpc('quitar_miembro', { miembro: miembro.usuario_id });
                 if (error) return window.alert(P.mensajeError(error));
-                if (miembro.foto_path) await P.db.storage.from('perfiles').remove([miembro.foto_path]);
                 P.verPerfil(`${miembro.nombre} ya no tiene acceso.`);
             });
         }, 'peligro');
@@ -233,7 +227,7 @@
         if (!data.length) return lista.replaceChildren(el('p', { class: 'nota' }, 'Todavía no hay cambios anotados.'));
         lista.replaceChildren(...data.map(b => el('div', { class: 'reporte' },
             el('strong', {}, describir(b)),
-            el('p', { class: 'nota' }, `${b.autor || 'Cuenta que ya no está, o cambio hecho desde Supabase'} · ${new Date(b.momento).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Hermosillo' })}`))));
+            el('p', { class: 'nota' }, `${b.autor || 'Cuenta que ya no está, o cambio hecho por administración'} · ${new Date(b.momento).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Hermosillo' })}`))));
     }
 
     // ---------- Datos propios ----------
@@ -246,76 +240,27 @@
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    // Forma y hora en que se inició esta sesión, según el propio token.
-    async function accesoActual() {
-        const { data } = await P.db.auth.getSession();
-        try {
-            const parte = data.session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-            const accesos = JSON.parse(atob(parte)).amr || [];
-            const oauth = accesos.find(a => a.method === 'oauth');
-            return { google: Boolean(oauth), reciente: Boolean(oauth) && Date.now() / 1000 - oauth.timestamp < 540 };
-        } catch (e) {
-            return { google: false, reciente: false };
-        }
-    }
+    // ---------- Borrar mi cuenta ----------
 
-    // Si la persona fue a Google para confirmar el borrado, la regresa a esa pantalla.
-    P.alVolverDeGoogle = function () {
-        const pendiente = window.sessionStorage.getItem(MARCA_BORRAR) === P.usuario.id;
-        window.sessionStorage.removeItem(MARCA_BORRAR);
-        if (pendiente && P.miembro) verBorrarCuenta();
-        return Boolean(pendiente && P.miembro);
-    };
-
-    async function borrarCuenta(estado) {
-        const foto = P.miembro.foto_path;
-        const { error } = await P.db.rpc('borrar_mi_cuenta');
-        if (error) return estado.replaceChildren(aviso(P.mensajeError(error), 'error'));
-        if (foto) await P.db.storage.from('perfiles').remove([foto]);
-        await P.db.auth.signOut({ scope: 'local' });
-        await P.recargarMiembro();
-        P.verLista('Tu cuenta y tu perfil se borraron.');
-    }
-
-    async function verBorrarCuenta() {
+    // La función de fotos comprueba la contraseña en el servidor y borra la cuenta, el perfil y la foto.
+    // Los sitios y conteos que registraste se quedan, sin tu nombre.
+    function verBorrarCuenta() {
         const estado = el('div');
-        const acceso = await accesoActual();
-        const explicacion = el('p', { class: 'nota' }, `Cuenta: ${P.usuario.email}. Se borran tu acceso, tu nombre, tu comité y tu foto. Los sitios y conteos que registraste se quedan, sin tu nombre. No se puede deshacer.`);
-
-        if (acceso.google) {
-            const confirmar = acceso.reciente
-                ? boton('Borrar mi cuenta para siempre', () => P.conEspera(confirmar, () => borrarCuenta(estado)), 'peligro')
-                : boton('Confirmar con Google', () => P.conEspera(confirmar, async () => {
-                    window.sessionStorage.setItem(MARCA_BORRAR, P.usuario.id);
-                    const fallo = await P.entrarConGoogle(P.usuario.email);
-                    if (fallo) {
-                        window.sessionStorage.removeItem(MARCA_BORRAR);
-                        estado.replaceChildren(aviso(fallo, 'error'));
-                    }
-                }));
-            P.pintarCuenta(el('h2', {}, 'Borrar mi cuenta'), explicacion,
-                !acceso.reciente && el('p', { class: 'nota' }, 'Primero confirma que eres tú.'),
-                estado, el('div', { class: 'fila' }, confirmar, boton('Cancelar', () => P.verPerfil())));
-            return;
-        }
-
         const enviar = el('button', { type: 'submit', class: 'btn peligro' }, 'Borrar mi cuenta para siempre');
         const form = el('form', { onsubmit: evento => {
             evento.preventDefault();
             P.conEspera(enviar, async () => {
-                // Volver a entrar deja en la sesión la hora en que se escribió la contraseña; la base la exige.
-                const acceso = await P.db.auth.signInWithPassword({ email: P.usuario.email, password: form.clave.value });
-                if (acceso.error) {
-                    return estado.replaceChildren(aviso(acceso.error.status === 400
-                        ? 'La contraseña no es correcta.' : P.mensajeError(acceso.error), 'error'));
-                }
-                await borrarCuenta(estado);
+                const { error } = await P.pedirFuncion('/borrar-cuenta', { clave: form.clave.value });
+                if (error) return estado.replaceChildren(aviso(P.mensajeError(error), 'error'));
+                await P.cuentaBorrada();
             });
         } },
             campo('Escribe tu contraseña para confirmar', { name: 'clave', type: 'password', required: true, autocomplete: 'current-password' }),
             estado,
             el('div', { class: 'fila' }, enviar, boton('Cancelar', () => P.verPerfil())));
 
-        P.pintarCuenta(el('h2', {}, 'Borrar mi cuenta'), explicacion, form);
+        P.pintarCuenta(el('h2', {}, 'Borrar mi cuenta'),
+            el('p', { class: 'nota' }, `Cuenta: ${P.usuario.email}. Se borran tu acceso, tu nombre, tu comité y tu foto. Los sitios y conteos que registraste se quedan, sin tu nombre. No se puede deshacer.`),
+            form);
     }
 })();

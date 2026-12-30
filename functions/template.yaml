@@ -1,0 +1,254 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Fotos y borrado de cuenta de Hermosillo Verde, para un ambiente (preview o production).
+
+# Un despliegue por ambiente (aws amplifygen3 backend info --env <ambiente> da la dirección y la clave del backend).
+# Lo despliega la persona con SAM: sam build && sam deploy --guided. Nada de esto se crea desde el repositorio.
+
+Parameters:
+  OrigenPagina:
+    Type: String
+    Description: Dirección exacta de la página de este ambiente, sin ruta ni diagonal final. Es el único origen que acepta el CORS de la función y del bucket.
+    AllowedPattern: '^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'
+    ConstraintDescription: Debe ser una dirección https:// sin ruta, sin comodines y sin diagonal final.
+  UrlBackend:
+    Type: String
+    Description: Dirección del backend de este ambiente (AMPLIFY_BACKEND_URL). Es pública.
+    AllowedPattern: '^https://[A-Za-z0-9.-]+$'
+  ClavePublicable:
+    Type: String
+    Description: Clave publicable del backend de este ambiente (AMPLIFY_BACKEND_PUBLISHABLE_KEY). Es pública; nunca pongas aquí una clave de administrador.
+    AllowedPattern: '^[A-Za-z0-9._-]+$'
+  RamaDelBackendArn:
+    Type: String
+    Description: ARN de la rama del backend de este ambiente (AMPLIFY_BACKEND_BRANCH_ARN). Solo la función que borra cuentas recibe permiso sobre ella.
+    AllowedPattern: '^arn:aws[a-z-]*:amplifygen3:.+$'
+  EjecucionesSimultaneas:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    MaxValue: 50
+    Description: Ejecuciones que se reservan para la función de fotos, como tope. 0 no reserva nada y queda el tope general de la cuenta. AWS solo deja reservar si a la cuenta le quedan 100 libres (5 + 2 piden 107).
+
+Conditions:
+  ConReserva: !Not [!Equals [!Ref EjecucionesSimultaneas, 0]]
+
+Resources:
+  # ---------- Bucket de fotos: privado, cifrado, solo HTTPS ----------
+  Fotos:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - BucketKeyEnabled: true
+            ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: cancelar-subidas-incompletas
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins:
+              - !Ref OrigenPagina
+            AllowedMethods:
+              - GET
+              - POST
+            AllowedHeaders:
+              - content-type
+            MaxAge: 300
+
+  FotosSoloHttps:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Fotos
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: SoloHttps
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt Fotos.Arn
+              - !Sub '${Fotos.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+          - Sid: SoloTls12OMas
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt Fotos.Arn
+              - !Sub '${Fotos.Arn}/*'
+            Condition:
+              NumericLessThan:
+                s3:TlsVersion: 1.2
+
+  # ---------- Registros: 14 días, y el código no escribe tokens, contraseñas ni enlaces firmados ----------
+  RegistrosFotos:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-fotos'
+      RetentionInDays: 14
+
+  RegistrosEliminarCuenta:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-eliminar-cuenta'
+      RetentionInDays: 14
+
+  # ---------- Función de fotos: firma y borra; PostgreSQL decide ----------
+  RolFotos:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: fotos
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: Registros
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub '${RegistrosFotos.Arn}:*'
+              - Sid: ArchivosDeFotos
+                Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                  - s3:DeleteObject
+                Resource:
+                  - !Sub '${Fotos.Arn}/reportes/*'
+                  - !Sub '${Fotos.Arn}/perfiles/*'
+              - Sid: ListarSoloFotos
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Fotos.Arn
+                Condition:
+                  StringLike:
+                    s3:prefix:
+                      - reportes/*
+                      - perfiles/*
+              - Sid: PedirBorrarCuenta
+                Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt EliminarCuenta.Arn
+
+  FuncionFotos:
+    Type: AWS::Serverless::Function
+    DependsOn: RegistrosFotos
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-fotos'
+      Description: Firma subidas y lecturas de fotos, borra archivos y borra la cuenta propia. No usa permisos de administrador.
+      CodeUri: .
+      Handler: src/index.handler
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      MemorySize: 512
+      Timeout: 60
+      ReservedConcurrentExecutions: !If [ConReserva, !Ref EjecucionesSimultaneas, !Ref AWS::NoValue]
+      Role: !GetAtt RolFotos.Arn
+      Environment:
+        Variables:
+          BUCKET: !Ref Fotos
+          AMPLIFY_BACKEND_URL: !Ref UrlBackend
+          AMPLIFY_BACKEND_PUBLISHABLE_KEY: !Ref ClavePublicable
+          FUNCION_ELIMINAR_CUENTA: !Ref EliminarCuenta
+      FunctionUrlConfig:
+        # Los vecinos reportan sin cuenta, así que la URL no pide firma de AWS. La función valida método, tamaño y forma de
+        # cada petición, y la base decide los permisos con el token de quien pide.
+        AuthType: NONE
+        Cors:
+          AllowOrigins:
+            - !Ref OrigenPagina
+          AllowMethods:
+            - POST
+          AllowHeaders:
+            - authorization
+            - content-type
+          MaxAge: 300
+
+  # Desde noviembre de 2025 una URL pública también necesita este permiso.
+  PermisoUrlFotos:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref FuncionFotos
+      Action: lambda:InvokeFunction
+      Principal: '*'
+      InvokedViaFunctionUrl: true
+
+  # ---------- Función de borrado de cuentas: único uso de permisos de administrador ----------
+  RolEliminarCuenta:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: eliminar-cuenta
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: Registros
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub '${RegistrosEliminarCuenta.Arn}:*'
+              # Este permiso también da acceso completo a los datos de esa rama: por eso vive solo aquí, sin URL pública.
+              - Sid: AdministrarSoloEstaRama
+                Effect: Allow
+                Action: amplifygen3:Connect
+                Resource: !Ref RamaDelBackendArn
+
+  EliminarCuenta:
+    Type: AWS::Serverless::Function
+    DependsOn: RegistrosEliminarCuenta
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-eliminar-cuenta'
+      Description: Borra una cuenta del backend. Sin URL, solo la invoca la función de fotos después de comprobar la contraseña.
+      CodeUri: .
+      Handler: src/eliminar-cuenta.handler
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      MemorySize: 256
+      Timeout: 15
+      ReservedConcurrentExecutions: !If [ConReserva, 2, !Ref AWS::NoValue]
+      Role: !GetAtt RolEliminarCuenta.Arn
+      Environment:
+        Variables:
+          AMPLIFY_BACKEND_URL: !Ref UrlBackend
+
+Outputs:
+  FotosUrl:
+    Description: Valor de FOTOS_URL (aws amplifygen3 var set FOTOS_URL <esta dirección> --env <ambiente>).
+    Value: !GetAtt FuncionFotosUrl.FunctionUrl
+  BucketUrl:
+    Description: Valor de FOTOS_BUCKET_URL, para la CSP de la página.
+    Value: !Sub 'https://${Fotos}.s3.${AWS::Region}.amazonaws.com'

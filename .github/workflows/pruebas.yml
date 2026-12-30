@@ -21,3 +21,6 @@ jobs:
       - name: Permisos y reglas de la base
         working-directory: tests
         run: npm ci && npm test
+      - name: Función de fotos
+        working-directory: functions
+        run: npm ci && npm test

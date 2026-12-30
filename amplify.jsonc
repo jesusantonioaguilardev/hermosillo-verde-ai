@@ -1,9 +1,23 @@
-// Publicación en AWS Amplify. La página no se compila: solo se copian a dist/ los archivos que se publican.
+// Publicación en AWS Amplify. herramientas/construir.mjs copia a dist/ solo los archivos públicos y escribe ahí las direcciones del backend y la CSP del ambiente.
 {
   "name": "hermosillo-verde",
+  "env": {
+    "production": {},
+    "preview": {}
+  },
   "deploy": {
     "install": "echo 'Sin dependencias'",
-    "build": "rm -rf dist && mkdir dist && cp -R index.html metodologia.html privacidad.html css js data img vendor dist/",
+    "build": "node herramientas/construir.mjs",
     "output_directory": "dist"
+  },
+  "backend": {
+    "auth": {
+      "appName": "Hermosillo Verde",
+      "emailAndPassword": {
+        "enabled": true,
+        "disableSignUp": true,
+        "minPasswordLength": 10
+      }
+    }
   }
 }
