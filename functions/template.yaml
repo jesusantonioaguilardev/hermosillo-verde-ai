@@ -25,10 +25,13 @@ Parameters:
     AllowedPattern: '^arn:aws[a-z-]*:amplifygen3:.+$'
   EjecucionesSimultaneas:
     Type: Number
-    Default: 5
-    MinValue: 1
+    Default: 0
+    MinValue: 0
     MaxValue: 50
-    Description: Tope de ejecuciones simultáneas de la función de fotos, para contener costos. Una cuenta nueva puede tener un tope general bajo que impida reservarlas.
+    Description: Ejecuciones que se reservan para la función de fotos, como tope. 0 no reserva nada y queda el tope general de la cuenta. AWS solo deja reservar si a la cuenta le quedan 100 libres (5 + 2 piden 107).
+
+Conditions:
+  ConReserva: !Not [!Equals [!Ref EjecucionesSimultaneas, 0]]
 
 Resources:
   # ---------- Bucket de fotos: privado, cifrado, solo HTTPS ----------
@@ -165,7 +168,7 @@ Resources:
       Architectures: [arm64]
       MemorySize: 512
       Timeout: 60
-      ReservedConcurrentExecutions: !Ref EjecucionesSimultaneas
+      ReservedConcurrentExecutions: !If [ConReserva, !Ref EjecucionesSimultaneas, !Ref AWS::NoValue]
       Role: !GetAtt RolFotos.Arn
       Environment:
         Variables:
@@ -236,7 +239,7 @@ Resources:
       Architectures: [arm64]
       MemorySize: 256
       Timeout: 15
-      ReservedConcurrentExecutions: 2
+      ReservedConcurrentExecutions: !If [ConReserva, 2, !Ref AWS::NoValue]
       Role: !GetAtt RolEliminarCuenta.Arn
       Environment:
         Variables:
