@@ -13,8 +13,8 @@ try {
     // Sin acceso al almacenamiento no hay nada que borrar.
 }
 
-// La primera dirección (GitHub Pages) manda a la actual. La de Vercel redirige desde vercel.json.
-if (window.location.hostname === 'jesusantonioaguilardev.github.io') {
+// Las direcciones anteriores (GitHub Pages y Vercel) mandan a la actual. En Vercel también lo hace vercel.json.
+if (['jesusantonioaguilardev.github.io', 'hermosillo-verde-ai.vercel.app'].includes(window.location.hostname)) {
     const { pathname, search, hash } = window.location;
     window.location.replace('https://hermosillo-verde.amplify.app' + pathname.replace(/^\/hermosillo-verde-ai/, '') + search + hash);
 }

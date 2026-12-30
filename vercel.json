@@ -1,6 +1,7 @@
 {
   "redirects": [
-    { "source": "/:ruta*", "destination": "https://hermosillo-verde.amplify.app/:ruta*", "permanent": false }
+    { "source": "/", "destination": "https://hermosillo-verde.amplify.app/", "permanent": false },
+    { "source": "/(.*)", "destination": "https://hermosillo-verde.amplify.app/$1", "permanent": false }
   ],
   "headers": [
     {

@@ -110,5 +110,8 @@ test('cada página pide sus archivos con la huella del contenido, para no mezcla
 
 test('la dirección de Vercel manda a la de AWS y conserva la ruta', () => {
     const { redirects } = JSON.parse(leer('vercel.json'));
-    assert.deepEqual(redirects, [{ source: '/:ruta*', destination: 'https://hermosillo-verde.amplify.app/:ruta*', permanent: false }]);
+    assert.deepEqual(redirects, [
+        { source: '/', destination: 'https://hermosillo-verde.amplify.app/', permanent: false },
+        { source: '/(.*)', destination: 'https://hermosillo-verde.amplify.app/$1', permanent: false }
+    ]);
 });
