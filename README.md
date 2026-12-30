@@ -57,7 +57,9 @@ js/perfil.js               perfil, equipo y contraseña nueva
 js/datos.js                descarga de datos abiertos
 js/config.js               clave de OpenWeatherMap y direcciones del backend (las escribe herramientas/construir.mjs)
 js/redirigir.js            manda la dirección vieja de GitHub Pages a la de Vercel
-supabase/schema.sql        tablas y permisos
+supabase/schema.sql        tablas y permisos de Supabase (se reemplaza por migrations/ al terminar la mudanza)
+migrations/                tablas, permisos y reglas en el backend de Amplify
+functions/                 función Lambda de fotos y borrado de cuenta, y su template.yaml (AWS SAM)
 metodologia.html           fórmulas, fuentes y límites
 privacidad.html            aviso de privacidad
 vendor/                    Leaflet, Font Awesome y el SDK del backend de Amplify, con su versión en el nombre
@@ -71,6 +73,14 @@ herramientas/              programas que generan los datos del mapa y herramient
 ```
 cd tests
 npm install
+npm test
+```
+
+La función de fotos tiene las suyas, con dependencias propias:
+
+```
+cd functions
+npm ci
 npm test
 ```
 

@@ -1,6 +1,6 @@
 // Sitios de plantación, conteos de árboles vivos y reportes vecinales.
 // Usa de app.js: mapa, mostrarPestana. Comparte window.Panel con perfil.js.
-// Los permisos viven en migrations/.
+// Los permisos viven en migrations/. Las fotos pasan por la función de fotos (functions/).
 (function () {
     const ESPECIES = {
         mezquite: 'Mezquite',
@@ -63,7 +63,8 @@
 
         // El backend está en otra dirección: la sesión se guarda en el navegador y la página la manda en una cabecera.
         db = window.AmplifyBackend.createClient(window.AMPLIFY_BACKEND_URL, window.AMPLIFY_BACKEND_PUBLISHABLE_KEY, {
-            auth: { authMode: 'token', sessionStore: 'localStorage', locale: 'es' }
+            auth: { authMode: 'token', sessionStore: 'localStorage', locale: 'es' },
+            global: { fetch: fetchVigilado }
         });
         document.getElementById('btn-cuenta').addEventListener('click', () => {
             if (!usuario) return verAcceso();
@@ -79,6 +80,30 @@
         const idReporte = new URLSearchParams(window.location.search).get('reportar');
         const sitio = sitios.find(s => s.id === idReporte);
         if (sitio) abrirChat(sitio);
+    }
+
+    // ---------- Sesión terminada ----------
+
+    // Si el backend rechaza el token de una persona que había entrado (401), su sesión ya no sirve.
+    // Se actualiza la página como visitante y se le ofrece entrar de nuevo.
+    async function fetchVigilado(entrada, opciones) {
+        const respuesta = await fetch(entrada, opciones);
+        if (respuesta.status === 401 && usuario && !String(entrada?.url ?? entrada).includes('/auth/sign-in')) alTerminarSesion();
+        return respuesta;
+    }
+
+    let terminando = false;
+    async function alTerminarSesion() {
+        if (terminando) return;
+        terminando = true;
+        try {
+            await cargarMiembro(null); // antes de cerrar: así el 401 de cerrar una sesión muerta no vuelve a entrar aquí
+            await db.auth.signOut().catch(() => {});
+            await cargarSitios();
+            verAcceso('Tu sesión terminó. Vuelve a entrar.');
+        } finally {
+            terminando = false;
+        }
     }
 
     // ---------- Datos ----------
@@ -167,12 +192,68 @@
     // La base rechaza con 409 WRITE_CONFLICT tanto un dato repetido como una inserción sin permiso.
     // "repetido" es lo que significa en ese formulario (por ejemplo, un conteo de la misma fecha).
     function mensajeError(error, repetido) {
+        if (error.mensaje) return error.mensaje; // lo dijo la función de fotos, en español
+        if (error.code === 'invalid_credential') return 'Tu sesión terminó. Vuelve a entrar.';
         if (error.code === 'P0001') return error.message;
         if (error.code === '23505' || (error.code === 'WRITE_CONFLICT' && repetido)) return repetido || 'Ya existe un registro igual.';
         if (['42501', 'WRITE_CONFLICT', 'PGRST116'].includes(error.code)) return 'Tu cuenta no tiene permiso para hacer esto.';
         if (error.code === '23514') return 'Algún dato no es válido. Revísalo e intenta de nuevo.';
-        if (error.status === 0) return 'No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.';
+        if (error.status === 0 || error.code === '') return 'No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.';
         return 'No se pudo completar. Revisa tu conexión e intenta de nuevo.';
+    }
+
+    // ---------- Fotos: la función firma, la base decide ----------
+
+    // Devuelve { datos } o { error: { status, mensaje } }. Con sesión, manda su token; sin ella, entra como visitante.
+    async function pedirFuncion(ruta, cuerpo) {
+        const cabeceras = { 'content-type': 'application/json' };
+        const sesion = usuario ? await leerSesion() : null;
+        if (sesion) cabeceras.authorization = `Bearer ${sesion.access_token}`;
+        let respuesta;
+        try {
+            respuesta = await fetch(`${window.FOTOS_URL}${ruta}`, { method: 'POST', headers: cabeceras, body: JSON.stringify(cuerpo) });
+        } catch (e) {
+            return { error: { status: 0 } };
+        }
+        const datos = await respuesta.json().catch(() => ({}));
+        if (respuesta.status === 401 && usuario) alTerminarSesion();
+        return respuesta.ok ? { datos } : { error: { status: respuesta.status, mensaje: datos.mensaje } };
+    }
+
+    // Pide permiso, y sube la foto al bucket con el formulario firmado (ruta, tipo y tamaño fijos). Devuelve { ruta } o { error }.
+    async function subirFoto(carpeta, foto, sitio) {
+        const { datos, error } = await pedirFuncion('/subir', { carpeta, ...(sitio && { sitio }) });
+        if (error) return { error };
+        const formulario = new FormData();
+        Object.entries(datos.campos).forEach(([clave, valor]) => formulario.append(clave, valor));
+        formulario.append('file', foto, 'foto.jpg'); // el archivo va al final, como pide S3
+        try {
+            const respuesta = await fetch(datos.url, { method: 'POST', body: formulario });
+            if (!respuesta.ok) return { error: { status: respuesta.status, mensaje: 'No se pudo subir la foto. Intenta con otra o sin foto.' } };
+        } catch (e) {
+            return { error: { status: 0 } };
+        }
+        return { ruta: datos.ruta };
+    }
+
+    // { ruta: enlace temporal } de las fotos que esta persona puede ver. Si algo falla, simplemente no hay fotos.
+    async function verFotos(carpeta, rutas) {
+        const enlaces = {};
+        for (let i = 0; i < rutas.length; i += 50) {
+            const { datos } = await pedirFuncion('/ver', { carpeta, rutas: rutas.slice(i, i + 50) });
+            if (datos) Object.assign(enlaces, datos.fotos);
+        }
+        return enlaces;
+    }
+
+    // Devuelve cuántas se borraron. Lo que no se pueda borrar lo recoge después "Limpieza" (coordinación).
+    async function borrarFotos(carpeta, rutas) {
+        let borradas = 0;
+        for (let i = 0; i < rutas.length; i += 50) {
+            const { datos } = await pedirFuncion('/borrar', { carpeta, rutas: rutas.slice(i, i + 50) });
+            if (datos) borradas += datos.borradas;
+        }
+        return borradas;
     }
 
     // ---------- Utilidades de pantalla ----------
@@ -577,10 +658,13 @@
 
     function accionesSitio(sitio) {
         const borrar = esCoordinador() && boton('Borrar', () => {
-            if (!window.confirm(`¿Borrar "${sitio.nombre}" con todos sus conteos y reportes? No se puede deshacer.`)) return;
+            if (!window.confirm(`¿Borrar "${sitio.nombre}" con todos sus conteos, reportes y fotos? No se puede deshacer.`)) return;
             conEspera(borrar, async () => {
+                const { data: reportes } = await db.from('reportes').select('foto_path').eq('sitio_id', sitio.id);
                 const error = sinPermiso(await db.from('sitios').delete().eq('id', sitio.id).select('id'));
                 if (error) return window.alert(mensajeError(error));
+                const fotos = (reportes || []).map(r => r.foto_path).filter(Boolean);
+                if (fotos.length) await borrarFotos('reportes', fotos);
                 await cargarSitios();
                 verLista('Sitio borrado.');
             });
@@ -635,15 +719,18 @@
         if (error) return [aviso('No se pudieron cargar los reportes.', 'error')];
         if (!data.length) return [el('p', { class: 'nota' }, 'Todavía no hay reportes publicados.')];
 
+        const fotos = await verFotos('reportes', data.map(r => r.foto_path).filter(Boolean));
+
         return data.map(r => el('div', { class: 'reporte' },
             el('strong', {}, ESTADOS[r.estado]),
             el('p', { class: 'nota' }, new Date(r.creado_en).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Hermosillo' }),
                 r.revisado ? '' : ' · Sin revisar: solo lo ven los comités'),
             r.comentario && el('p', {}, r.comentario),
+            fotos[r.foto_path] && el('img', { src: fotos[r.foto_path], alt: `Foto del reporte: ${ESTADOS[r.estado].toLowerCase()}`, loading: 'lazy' }),
             miembro && !r.revisado && el('div', { class: 'fila' },
                 boton('Publicar', evento => conEspera(evento.target, () => revisarReporte(sitio, r, true))),
                 boton('Descartar', evento => {
-                    if (window.confirm('¿Descartar este reporte? No se puede deshacer.')) conEspera(evento.target, () => revisarReporte(sitio, r, false));
+                    if (window.confirm('¿Descartar este reporte y su foto? No se puede deshacer.')) conEspera(evento.target, () => revisarReporte(sitio, r, false));
                 }, 'peligro'))));
     }
 
@@ -651,6 +738,7 @@
         const consulta = publicar ? db.from('reportes').update({ revisado: true }) : db.from('reportes').delete();
         const error = sinPermiso(await consulta.eq('id', reporte.id).select('id'));
         if (error) return window.alert(mensajeError(error));
+        if (!publicar && reporte.foto_path) await borrarFotos('reportes', [reporte.foto_path]);
         await cargarSitios();
         verSitio(sitio.id, publicar ? 'Reporte publicado.' : 'Reporte descartado.');
     }
@@ -662,10 +750,12 @@
         const cuerpo = el('div', { class: 'chat-body', 'aria-live': 'polite' });
         const pie = el('div', { class: 'chat-pie' });
         const reporte = {};
+        let urlFoto = null;
 
         const cerrar = () => {
             chat.classList.add('hidden');
             chat.replaceChildren();
+            if (urlFoto) URL.revokeObjectURL(urlFoto);
         };
         const decir = (contenido, mio) => {
             cuerpo.append(el('div', { class: `globo ${mio ? 'yo' : ''}` }, contenido));
@@ -690,8 +780,27 @@
             opciones(...Object.entries(ESTADOS).map(([clave, texto]) => boton(texto, () => {
                 reporte.estado = clave;
                 decir(texto, true);
-                preguntarComentario();
+                preguntarFoto();
             })));
+        };
+        const preguntarFoto = () => {
+            decir('¿Puedes mandar una foto del sitio? Procura que no salgan personas.');
+            const archivo = el('input', { type: 'file', accept: 'image/*', class: 'hidden', onchange: async () => {
+                if (!archivo.files[0]) return;
+                try {
+                    reporte.foto = await reducirFoto(archivo.files[0]);
+                } catch (e) {
+                    decir('No pude abrir esa imagen. Prueba con otra o continúa sin foto.');
+                    return;
+                }
+                urlFoto = URL.createObjectURL(reporte.foto);
+                decir(el('img', { src: urlFoto, alt: 'Foto que vas a enviar' }), true);
+                preguntarComentario();
+            } });
+            opciones(archivo, boton('Elegir foto', () => archivo.click(), 'primario'), boton('Sin foto', () => {
+                decir('Sin foto', true);
+                preguntarComentario();
+            }));
         };
         const preguntarComentario = () => {
             decir('¿Quieres agregar algo más? No escribas datos personales.');
@@ -729,11 +838,18 @@
     }
 
     async function enviarReporte(reporte) {
+        // Si el envío falla después de subir la foto, el reintento reutiliza la misma ruta.
+        if (reporte.foto && !reporte.ruta) {
+            const { ruta, error } = await subirFoto('reportes', reporte.foto, reporte.sitio.id);
+            if (error) return error;
+            reporte.ruta = ruta;
+        }
         // Sin .select(): quien reporta no puede leer su reporte hasta que se revise.
         const { error } = await db.from('reportes').insert({
             sitio_id: reporte.sitio.id,
             estado: reporte.estado,
-            comentario: reporte.comentario
+            comentario: reporte.comentario,
+            foto_path: reporte.ruta || null
         });
         if (!error && miembro) {
             await cargarSitios();
@@ -762,7 +878,7 @@
     }
 
     window.Panel = {
-        el, boton, aviso, campo, pintar, pintarCuenta, conEspera, mensajeError, sinPermiso, reducirFoto, verLista, verAcceso, salir,
+        el, boton, aviso, campo, pintar, pintarCuenta, conEspera, mensajeError, sinPermiso, reducirFoto, verLista, verAcceso, salir, pedirFuncion, subirFoto, verFotos, borrarFotos,
         get db() { return db; },
         get usuario() { return usuario; },
         get miembro() { return miembro; },
@@ -770,6 +886,13 @@
         get sitios() { return sitios; },
         async recargarMiembro() {
             await cargarMiembro(await leerSesion());
+        },
+        // Después de borrar la cuenta: se olvida la sesión sin avisar que "terminó" y se vuelve a la lista como visitante.
+        async cuentaBorrada() {
+            await cargarMiembro(null);
+            await db.auth.signOut().catch(() => {});
+            await cargarSitios();
+            verLista('Tu cuenta y tu perfil se borraron.');
         },
         sigueEn: numero => vista === numero,
         salirDeCuenta: () => { if (enCuenta) verLista(); }

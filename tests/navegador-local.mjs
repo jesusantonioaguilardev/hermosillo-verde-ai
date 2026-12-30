@@ -3,14 +3,16 @@
 //   aws amplifygen3 local db query "drop schema if exists privado cascade"; aws amplifygen3 local reset --yes
 //   (en amplify.jsonc, solo en tu copia y sin subirlo: "trustedOrigins": ["http://localhost:8080"] dentro de backend.auth)
 //   aws amplifygen3 local run
-//   AMPLIFY_BACKEND_URL=http://localhost:3001 AMPLIFY_BACKEND_PUBLISHABLE_KEY=hpk_v1.local FOTOS_URL=http://localhost:3002 node herramientas/construir.mjs
+//   AMPLIFY_BACKEND_URL=http://localhost:3001 AMPLIFY_BACKEND_PUBLISHABLE_KEY=hpk_v1.local FOTOS_URL=http://localhost:3002 FOTOS_BUCKET_URL=http://localhost:8333 node herramientas/construir.mjs
 //   (cd dist && python3 -m http.server 8080 --bind 127.0.0.1) &
 //   PLAYWRIGHT_DIR=/ruta/donde/instalaste/playwright node tests/navegador-local.mjs
 // Playwright se instala fuera del repositorio (npm install playwright && npx playwright install chromium).
+// El script levanta solo el S3 simulado (SeaweedFS en Docker, puerto 8333) y la función de fotos (puerto 3002), con la base local.
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
+import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, crearManejadorLocal, iniciarS3Local, servirFuncion } from '../functions/test/entorno-local.mjs';
 
 const { chromium } = createRequire(`${process.env.PLAYWRIGHT_DIR ?? '/tmp/pw'}/`)('playwright');
 const PAGINA = 'http://localhost:8080/';
@@ -29,6 +31,7 @@ async function paso(titulo, f) {
     try { await f(); bien++; console.log(`  ok   ${titulo}`); } catch (e) { mal++; console.log(`  FALLA ${titulo}\n       ${String(e.message).split('\n').slice(0, 6).join('\n       ')}`); }
 }
 const esperar = (cond, mensaje) => { if (!cond) throw new Error(mensaje); };
+const igual = (a, b, mensaje) => esperar(JSON.stringify(a) === JSON.stringify(b), `${mensaje}: esperaba ${JSON.stringify(b)} y fue ${JSON.stringify(a)}`);
 
 function vigilar(page, nombre, { toleraBackendCaido = false } = {}) {
     const anotar = tipo => texto => problemas.push(`[${nombre}] ${tipo}: ${texto}`.slice(0, 300));
@@ -66,11 +69,47 @@ async function entrarComo(page, nombre, contrasena = clave) {
 async function capturar(page, nombre) { fs.mkdirSync(CAPTURAS, { recursive: true }); await page.screenshot({ path: `${CAPTURAS}/${nombre}.png` }); }
 
 // ---------- Preparación ----------
-for (const [nombre, rol] of [['coord', 'coordinador'], ['ana', 'comite'], ['demo', null]]) {
+for (const [nombre, rol] of [['coord', 'coordinador'], ['ana', 'comite'], ['demo', null], ['adios', 'comite']]) {
     aws(['backend', 'user', 'create', '--email', correo(nombre), '--name', nombre, '--email-verified'], clave);
     if (rol) aws(['db', 'query', `select privado.alta_miembro('${correo(nombre)}', '${nombre}', '${rol}')`]);
 }
+const almacenS3 = await iniciarS3Local();
+// "ahora" va 2 horas adelante solo para que /limpiar vea como viejos los archivos de la prueba.
+const funcion = await servirFuncion({ manejador: crearManejadorLocal({ s3: almacenS3.s3, bucket: almacenS3.bucket, ahora: () => Date.now() + 7_200_000 }), origen: 'http://localhost:8080' });
+const sql = consulta => JSON.parse(aws(['db', 'query', consulta]));
+const claves = async prefijo => (await almacenS3.s3.send(new ListObjectsV2Command({ Bucket: almacenS3.bucket, Prefix: prefijo }))).Contents?.map(o => o.Key) ?? [];
+const objeto = async clave => Buffer.from(await (await almacenS3.s3.send(new GetObjectCommand({ Bucket: almacenS3.bucket, Key: clave }))).Body.transformToByteArray());
 const browser = await chromium.launch();
+
+// Una foto JPEG con la ubicación guardada en sus metadatos (EXIF/GPS: 29°4'30" N, 110°57'0" W).
+function conGps(jpeg) {
+    const racional = (n, d) => { const b = Buffer.alloc(8); b.writeUInt32BE(n, 0); b.writeUInt32BE(d, 4); return b; };
+    const tiff = Buffer.alloc(128);
+    tiff.write('MM'); tiff.writeUInt16BE(0x2a, 2); tiff.writeUInt32BE(8, 4);
+    tiff.writeUInt16BE(1, 8); tiff.writeUInt16BE(0x8825, 10); tiff.writeUInt16BE(4, 12); tiff.writeUInt32BE(1, 14); tiff.writeUInt32BE(26, 18);
+    tiff.writeUInt16BE(4, 26);
+    const entrada = (i, etiqueta, tipo, cuenta) => { const o = 28 + i * 12; tiff.writeUInt16BE(etiqueta, o); tiff.writeUInt16BE(tipo, o + 2); tiff.writeUInt32BE(cuenta, o + 4); return o + 8; };
+    tiff.write('N', entrada(0, 1, 2, 2));
+    tiff.writeUInt32BE(80, entrada(1, 2, 5, 3));
+    tiff.write('W', entrada(2, 3, 2, 2));
+    tiff.writeUInt32BE(104, entrada(3, 4, 5, 3));
+    Buffer.concat([racional(29, 1), racional(4, 1), racional(30, 1)]).copy(tiff, 80);
+    Buffer.concat([racional(110, 1), racional(57, 1), racional(0, 1)]).copy(tiff, 104);
+    const exif = Buffer.concat([Buffer.from('Exif\0\0'), tiff]);
+    const longitud = Buffer.alloc(2); longitud.writeUInt16BE(exif.length + 2);
+    return Buffer.concat([jpeg.subarray(0, 2), Buffer.from([0xff, 0xe1]), longitud, exif, jpeg.subarray(2)]);
+}
+const rastroDeUbicacion = buf => buf.includes(Buffer.from('Exif')) || buf.includes(Buffer.concat([Buffer.from([0, 0, 0, 29, 0, 0, 0, 1])])) || buf.includes(Buffer.from([0, 0, 0, 110, 0, 0, 0, 1, 0, 0, 0, 57]));
+async function fotoDePrueba(page) {
+    const bytes = await page.evaluate(async () => {
+        const lienzo = document.createElement('canvas'); lienzo.width = 1600; lienzo.height = 1200;
+        const c = lienzo.getContext('2d');
+        for (let i = 0; i < 400; i++) { c.fillStyle = `hsl(${i * 7 % 360} 60% 50%)`; c.fillRect((i * 37) % 1600, (i * 53) % 1200, 120, 90); }
+        const blob = await new Promise(r => lienzo.toBlob(r, 'image/jpeg', 0.95));
+        return Array.from(new Uint8Array(await blob.arrayBuffer()));
+    });
+    return conGps(Buffer.from(bytes));
+}
 
 async function enlaceDelCorreo(para) {
     for (let i = 0; i < 20; i++) {
@@ -173,10 +212,9 @@ await paso('entra con la contraseña nueva y llega a completar su perfil', async
     await entrarComo(ana, 'ana', claveNueva);
     await ana.waitForSelector('text=Completa tu perfil para empezar.');
     const t = await texto(ana);
-    esperar(!/Borrar mi cuenta\b(?! desde)/.test(t.replace('Borrar tu cuenta desde la página todavía no está disponible.', '')), 'ofrece borrar la cuenta');
-    esperar(/Borrar tu cuenta desde la página todavía no está disponible/.test(t), 'falta el aviso de que no está disponible');
-    esperar(!/foto/i.test(t), 'ofrece fotos');
-    esperar(await ana.locator('input[type=file]').count() === 0, 'hay un selector de archivos');
+    esperar(t.includes('Borrar mi cuenta'), 'falta Borrar mi cuenta');
+    esperar(t.includes('Agregar foto'), 'falta Agregar foto');
+    esperar(!t.includes('no está disponible'), 'dice que algo no está disponible');
 });
 await paso('la contraseña anterior ya no sirve', async () => {
     const otra = await nuevaPagina(browser, 'ana-vieja');
@@ -223,13 +261,13 @@ await paso('la base rechaza más árboles vivos que plantados, con su mensaje', 
 
 console.log('\nVisitante reporta, sin foto');
 const vecino = await nuevaPagina(browser, 'vecino', 375, 812);
-await paso('el enlace con ?reportar= abre el chat y no pregunta por fotos', async () => {
+await paso('el enlace con ?reportar= abre el chat, y se puede seguir sin foto', async () => {
     await vecino.goto(`${PAGINA}?reportar=${sitio}`);
     await vecino.waitForSelector('#chat:not(.hidden)');
     await vecino.click('#chat button:has-text("Algunos están secos")');
+    await vecino.waitForSelector('text=¿Puedes mandar una foto del sitio?');
+    await vecino.click('#chat button:has-text("Sin foto")');
     await vecino.waitForSelector('text=¿Quieres agregar algo más?');
-    const chat = await vecino.locator('#chat').innerText();
-    esperar(!/foto|archivo|imagen/i.test(chat), `el chat habla de fotos: ${chat}`);
     await vecino.fill('#chat input[type=text]', 'Dos mezquites se ven secos');
     await vecino.click('#chat button:has-text("Continuar")');
     await vecino.click('#chat button:has-text("Enviar reporte")');
@@ -253,11 +291,175 @@ await paso('el reporte no se ve hasta que el comité lo publica', async () => {
     await vecino.click('#pestana-sitios');
     await vecino.click('.sitio-item');
     await vecino.waitForSelector('text=Dos mezquites se ven secos');
-    esperar(await vecino.locator('.reporte img').count() === 0, 'hay imágenes en los reportes');
+    esperar(await vecino.locator('.reporte img').count() === 0, 'hay imágenes en un reporte sin foto');
 });
 await paso('un miembro no puede borrar sitios: el botón no aparece', async () => {
     esperar(!(await texto(ana)).includes('Borrar'), 'ofrece borrar');
 });
+
+console.log('\nFotos');
+const vecinoFoto = await nuevaPagina(browser, 'vecino-foto', 375, 812);
+const reportarConFoto = async (comentario, { conGpsOriginal = true } = {}) => {
+    await vecinoFoto.goto(`${PAGINA}?reportar=${sitio}`);
+    await vecinoFoto.waitForSelector('#chat:not(.hidden)');
+    await vecinoFoto.click('#chat button:has-text("Se ven bien")');
+    await vecinoFoto.waitForSelector('text=¿Puedes mandar una foto del sitio?');
+    const original = await fotoDePrueba(vecinoFoto);
+    esperar(!conGpsOriginal || rastroDeUbicacion(original), 'la foto de prueba debe traer GPS');
+    await vecinoFoto.setInputFiles('#chat input[type=file]', { name: 'foto.jpg', mimeType: 'image/jpeg', buffer: original });
+    await vecinoFoto.waitForSelector('#chat .globo.yo img');
+    await vecinoFoto.waitForSelector('text=¿Quieres agregar algo más?');
+    await vecinoFoto.fill('#chat input[type=text]', comentario);
+    await vecinoFoto.click('#chat button:has-text("Continuar")');
+    await vecinoFoto.click('#chat button:has-text("Enviar reporte")');
+    await vecinoFoto.waitForSelector('text=Gracias. Tu reporte ya le llegó al comité.');
+    return { original, ruta: sql(`select foto_path from reportes where comentario = '${comentario}'`)[0].foto_path };
+};
+await paso('una foto con GPS se reduce, se sube con el formulario firmado y en S3 ya no queda la ubicación', async () => {
+    const { original, ruta } = await reportarConFoto('Foto con ubicación');
+    const guardada = await objeto(`reportes/${ruta}`);
+    esperar(guardada[0] === 0xff && guardada[1] === 0xd8, 'no es un JPEG');
+    esperar(guardada.length > 1000 && guardada.length <= 1_048_576, `tamaño ${guardada.length}`);
+    esperar(rastroDeUbicacion(original) && !rastroDeUbicacion(guardada), 'S3 guardó rastros de la ubicación');
+    await capturar(vecinoFoto, 'movil-foto-enviada');
+});
+await paso('reducirFoto quita la ubicación sin subir nada, y rechaza lo que no es una imagen', async () => {
+    const original = await fotoDePrueba(ana);
+    const reducida = await ana.evaluate(async bytes => {
+        const foto = await window.Panel.reducirFoto(new File([new Uint8Array(bytes)], 'x.jpg', { type: 'image/jpeg' }));
+        return { tipo: foto.type, bytes: Array.from(new Uint8Array(await foto.arrayBuffer())) };
+    }, Array.from(original));
+    esperar(reducida.tipo === 'image/jpeg' && !rastroDeUbicacion(Buffer.from(reducida.bytes)), 'quedó la ubicación');
+    const fallo = await ana.evaluate(async () => window.Panel.reducirFoto(new File(['no soy una imagen'], 'x.txt', { type: 'text/plain' })).then(() => 'abrió', () => 'rechazó'));
+    esperar(fallo === 'rechazó', 'aceptó un archivo que no es imagen');
+});
+await paso('el comité ve la foto del reporte sin revisar y, al publicarla, la ve cualquiera', async () => {
+    await ana.reload();
+    await ana.waitForSelector('#btn-cuenta:not(.hidden)');
+    await ana.click('#pestana-sitios');
+    await ana.click('.sitio-item');
+    const reporte = ana.locator('.reporte:has-text("Foto con ubicación")');
+    await reporte.locator('img').waitFor({ timeout: 10000 });
+    await ana.waitForFunction(() => [...document.querySelectorAll('.reporte img')].some(i => i.complete && i.naturalWidth > 0));
+    await reporte.locator('button:has-text("Publicar")').click();
+    await ana.waitForSelector('text=Reporte publicado.');
+    await vecino.goto(PAGINA);
+    await vecino.click('#pestana-sitios');
+    await vecino.click('.sitio-item');
+    await vecino.locator('.reporte:has-text("Foto con ubicación") img').waitFor({ timeout: 10000 });
+    esperar(await vecino.evaluate(() => [...document.querySelectorAll('.reporte img')].some(i => i.complete && i.naturalWidth > 0)), 'la foto no se pudo abrir');
+    await capturar(vecino, 'movil-reporte-con-foto');
+});
+await paso('descartar un reporte con foto borra el archivo de S3', async () => {
+    const { ruta } = await reportarConFoto('Para descartar', { conGpsOriginal: false });
+    esperar(await almacenS3.s3.send(new GetObjectCommand({ Bucket: almacenS3.bucket, Key: `reportes/${ruta}` })).then(() => true, () => false), 'no se subió');
+    await ana.reload();
+    await ana.waitForSelector('#btn-cuenta:not(.hidden)');
+    await ana.click('#pestana-sitios');
+    await ana.click('.sitio-item');
+    ana.once('dialog', d => d.accept());
+    await ana.locator('.reporte:has-text("Para descartar") button:has-text("Descartar")').click();
+    await ana.waitForSelector('text=Reporte descartado.');
+    esperar(!(await claves('reportes/')).includes(`reportes/${ruta}`), 'el archivo sigue en S3');
+});
+const anaId = sql("select usuario_id from miembros where nombre = 'ana'")[0].usuario_id;
+await paso('foto de perfil: agregar, cambiar y quitar; los archivos viejos se borran', async () => {
+    await ana.click('#btn-cuenta');
+    await ana.waitForSelector('text=Equipo');
+    const jpeg = await fotoDePrueba(ana);
+    const elegir = () => ana.setInputFiles('.perfil-foto input[type=file]', { name: 'yo.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+    await elegir();
+    await ana.waitForSelector('text=Foto actualizada.');
+    await ana.waitForSelector('.perfil-foto .avatar img');
+    const primera = await claves(`perfiles/${anaId}/`);
+    igual(primera.length, 1, 'archivos tras agregar');
+    const guardada = await objeto(primera[0]);
+    esperar(guardada.length <= 204_800 && !rastroDeUbicacion(guardada), 'la foto de perfil pasa de 200 KB o trae ubicación');
+    await elegir();
+    // El mensaje "Foto actualizada." ya estaba en pantalla: se espera a que el archivo cambie.
+    let segunda = primera;
+    for (let i = 0; i < 40 && segunda[0] === primera[0]; i++) { await new Promise(r => setTimeout(r, 250)); segunda = await claves(`perfiles/${anaId}/`); }
+    await ana.waitForSelector('.perfil-foto .avatar img');
+    esperar(segunda.length === 1 && segunda[0] !== primera[0], `tras cambiar: antes ${primera}, después ${segunda}`);
+    await ana.click('button:has-text("Quitar foto")');
+    await ana.waitForSelector('text=Foto eliminada.');
+    igual((await claves(`perfiles/${anaId}/`)).length, 0, 'archivos tras quitar');
+    esperar(await ana.locator('.perfil-foto .avatar img').count() === 0, 'sigue la imagen');
+    await capturar(ana, 'escritorio-perfil');
+});
+await paso('limpieza: coordinación borra los archivos sin registro y las fotos sin uso', async () => {
+    const huerfano = `reportes/${crypto.randomUUID()}/${crypto.randomUUID()}.jpg`;
+    await almacenS3.s3.send(new PutObjectCommand({ Bucket: almacenS3.bucket, Key: huerfano, Body: Buffer.from([0xff, 0xd8]), ContentType: 'image/jpeg' }));
+    const firma = await (await fetch(`${funcion.url}/subir`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ carpeta: 'reportes', sitio }) })).json();
+    const formulario = new FormData();
+    Object.entries(firma.campos).forEach(([k, v]) => formulario.append(k, v));
+    formulario.append('file', new Blob([Buffer.from([0xff, 0xd8, 0xff, 0xe0])], { type: 'image/jpeg' }), 'x.jpg');
+    esperar((await fetch(firma.url, { method: 'POST', body: formulario })).status === 204, 'no se subió la foto sin uso');
+    sql(`update privado.fotos set creado_en = now() - interval '2 hours' where ruta = '${firma.ruta}'`);
+    const jefa = await nuevaPagina(browser, 'coord-limpieza');
+    await jefa.goto(PAGINA);
+    await jefa.waitForSelector('#btn-cuenta:not(.hidden)');
+    await entrarComo(jefa, 'coord');
+    await jefa.waitForSelector('text=Mi perfil');
+    await jefa.waitForSelector('text=Limpieza');
+    await jefa.click('button:has-text("Buscar y borrar fotos sin uso")');
+    await jefa.waitForSelector('text=/Se borraron [0-9]+ fotos sin uso/');
+    const quedan = await claves('reportes/');
+    esperar(!quedan.includes(huerfano) && !quedan.includes(`reportes/${firma.ruta}`), 'quedaron archivos sin uso');
+    await jefa.context().close();
+});
+await paso('borrar mi cuenta desde la página: contraseña incorrecta no borra; la correcta borra cuenta, perfil y foto', async () => {
+    const adios = await nuevaPagina(browser, 'adios');
+    await adios.goto(PAGINA);
+    await adios.waitForSelector('#btn-cuenta:not(.hidden)');
+    await entrarComo(adios, 'adios');
+    await adios.waitForSelector('text=Completa tu perfil para empezar.');
+    await adios.setInputFiles('.perfil-foto input[type=file]', { name: 'yo.jpg', mimeType: 'image/jpeg', buffer: await fotoDePrueba(adios) });
+    await adios.waitForSelector('text=Foto actualizada.');
+    const id = sql(`select usuario_id from miembros where nombre = 'adios'`)[0].usuario_id;
+    igual((await claves(`perfiles/${id}/`)).length, 1, 'foto subida');
+    await adios.click('button:has-text("Borrar mi cuenta")');
+    await adios.fill('input[name=clave]', 'esta-no-es');
+    await adios.click('button[type=submit]');
+    await adios.waitForSelector('text=La contraseña no es correcta.');
+    esperar(sql(`select count(*)::int as n from auth."user" where id = '${id}'`)[0].n === '1', 'la cuenta desapareció con una contraseña incorrecta');
+    await adios.fill('input[name=clave]', clave);
+    await adios.click('button[type=submit]');
+    await adios.waitForSelector('text=Tu cuenta y tu perfil se borraron.');
+    esperar((await adios.locator('#btn-cuenta').innerText()) === 'Iniciar sesión', 'sigue con sesión');
+    igual(sql(`select count(*)::int as n from auth."user" where id = '${id}'`)[0].n, '0', 'la cuenta sigue');
+    igual(sql(`select count(*)::int as n from public.miembros where usuario_id = '${id}'`)[0].n, '0', 'el perfil sigue');
+    igual((await claves(`perfiles/${id}/`)).length, 0, 'la foto sigue en S3');
+    await adios.context().close();
+});
+
+console.log('\nSesión terminada');
+const rechazoDelBackend = { status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'invalid_credential', details: null, hint: null, message: 'bearer token not accepted' }) };
+for (const [titulo, patron, abrir] of [
+    ['el backend rechaza el token al abrir el perfil', '**/rest/**', page => page.click('#btn-cuenta')],
+    ['la función de fotos rechaza el token al ver un reporte con foto', `${funcion.url}/**`, async page => { await page.click('#pestana-sitios'); await page.click('.sitio-item'); }]
+]) {
+    await paso(`sesión terminada: ${titulo}`, async () => {
+        const p = await nuevaPagina(browser, 'sesion-terminada');
+        await p.goto(PAGINA);
+        await p.waitForSelector('#btn-cuenta:not(.hidden)');
+        await entrarComo(p, 'ana', claveNueva);
+        await p.waitForSelector('#btn-cuenta:has-text("Mi perfil")');
+        await p.route(patron, ruta => ruta.fulfill(rechazoDelBackend));
+        await abrir(p);
+        await p.waitForSelector('text=Tu sesión terminó. Vuelve a entrar.', { timeout: 10000 });
+        await p.waitForSelector('input[name=correo]');
+        esperar((await p.locator('#btn-cuenta').innerText()) === 'Iniciar sesión', 'sigue como si tuviera sesión');
+        esperar(!/conexión/i.test(await texto(p)), 'mostró un mensaje de conexión');
+        await capturar(p, `sesion-terminada-${patron.startsWith('**') ? 'backend' : 'funcion'}`);
+        await p.unroute(patron);
+        await p.fill('#tab-cuenta input[name=correo]', correo('ana'));
+        await p.fill('#tab-cuenta input[name=clave]', claveNueva);
+        await p.click('#tab-cuenta button[type=submit]');
+        await p.waitForSelector('#btn-cuenta:has-text("Mi perfil")');
+        await p.context().close();
+    });
+}
 
 console.log('\nCoordinación');
 const coord = await nuevaPagina(browser, 'coord');
@@ -274,6 +476,7 @@ await paso('ve la bitácora y puede borrar el sitio', async () => {
     coord.on('dialog', d => d.accept());
     await coord.click('button:has-text("Borrar")');
     await coord.waitForSelector('text=Sitio borrado.');
+    esperar((await claves(`reportes/${sitio}/`)).length === 0, 'al borrar el sitio quedaron archivos de sus reportes en S3');
 });
 await paso('coordinación cambia el rol de otra persona', async () => {
     await coord.click('#btn-cuenta');
@@ -351,6 +554,8 @@ await paso('al volver el backend, "Reintentar" carga los sitios', async () => {
 });
 
 await browser.close();
+await funcion.parar();
+almacenS3.parar();
 const csp = problemas.filter(p => /Content Security Policy|securitypolicyviolation|Refused to/i.test(p));
 console.log(`\nErrores de consola, de página o de CSP en todo el recorrido: ${problemas.length} (de CSP: ${csp.length})`);
 problemas.slice(0, 15).forEach(p => console.log(`  - ${p}`));

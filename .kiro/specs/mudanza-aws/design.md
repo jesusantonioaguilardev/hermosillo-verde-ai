@@ -142,6 +142,8 @@ Operaciones de la función, todas con `POST`:
 
 - Usa presigned POST, no PUT: permite exigir `content-length-range` (1,048,576 bytes en reportes y 204,800 en perfiles) y `Content-Type: image/jpeg`.
 - La función llama a la base **como quien hizo la petición**: reenvía su token con `webTokenProvider`, o usa solo la clave publicable si es visitante. No uses `service_role` para leer o autorizar fotos.
+- La carpeta y la ruta de cada foto salen de lo que devuelve la base, nunca del navegador. Si la base devuelve algo con otra forma, no se firma ni se borra nada.
+- Los registros de la función guardan solo la operación, el estado y el tiempo, y se borran a los 14 días.
 - La URL usa `AuthType: NONE` porque los vecinos reportan sin cuenta. Valida método, tamaño y forma de cada petición, y no devuelvas errores internos.
 - CORS exacto en la función y en el bucket, solo con las direcciones del ambiente. Las vistas previas de pull request cambian de dirección; prueba las fotos en la dirección fija del ambiente `preview`.
 - Bucket con bloqueo de acceso público, cifrado, solo HTTPS y `DeletionPolicy: Retain`. Los permisos de la función se limitan a esos dos prefijos.
@@ -157,14 +159,26 @@ Solución, en la fase 4:
 - Prueba: olvidar una foto sin borrar el archivo, comprobar que `/limpiar` lo elimina, y que alguien que no es coordinador recibe un rechazo y no se borra nada.
 
 ### Borrar la cuenta propia
-Reemplaza `borrar_mi_cuenta()` por `/borrar-cuenta`, que recibe el token y la contraseña:
-1. Obtiene del backend quién es la persona del token. No confía en un id enviado por el navegador.
-2. Comprueba la contraseña en el servidor con `/auth/sign-in/email`, usando el correo de esa sesión, y verifica que sea la misma cuenta. Cierra la sesión que abrió esa comprobación.
-3. Comprueba que no sea la última persona en coordinación.
-4. Borra la cuenta con `createServerAdmin().deleteUser(...)`. La cascada quita su perfil y deja sin autor sus sitios y conteos.
-5. Borra sus fotos de S3 y sus registros. Si este paso falla, `fotos_sin_uso` debe poder encontrarlas.
+Reemplaza `borrar_mi_cuenta()` por `/borrar-cuenta`, que recibe el token y la contraseña. La función de fotos hace, en este orden:
+1. Saca quién es la persona del token con `mis_datos()` (que la base valida y que ahora devuelve también el `id`). No confía en un id enviado por el navegador.
+2. Cuenta el intento con `registrar_intento_borrado()`: 5 cada 15 minutos por cuenta, guardados en la base. El backend local no limita por sí mismo los intentos de contraseña (15 seguidos dieron 401). La documentación dice que en un backend desplegado sí hay un límite por dirección, pero esa dirección sería la de la función, compartida por todos, y no se comprobó.
+3. Comprueba la contraseña en el servidor con `/auth/sign-in/email`, usando el correo de esa sesión, y verifica que sea la misma cuenta. Cierra la sesión que abrió esa comprobación con `/auth/sign-out`, mandando la cookie y el origen del propio backend. Un `Authorization: Bearer` con el token de sesión lo rechaza la pasarela.
+4. Comprueba que no sea la última persona en coordinación, antes de borrar. Si no, `deleteUser` falla con un 500 sin mensaje (punto 3 de "Puntos por comprobar").
+5. Invoca la función `EliminarCuenta`, que borra la cuenta con `createServerAdmin(...).deleteUser(...)`. La cascada quita su perfil y deja sin autor sus sitios y conteos. Un trigger marca como olvidadas sus fotos de perfil.
+6. Borra de S3 los archivos de `perfiles/<id>/`. Si este paso falla, la cuenta ya no existe y los archivos son archivos sin registro: `/limpiar` los encuentra.
 
-Este es el único uso de permisos de administrador. Necesita `amplifygen3:Connect` solo sobre la rama de base de su ambiente. Como ese permiso también da acceso completo a los datos, mantenlo en un archivo pequeño y no lo uses en ninguna otra operación. Si se puede sin complicarlo, ponlo en una función Lambda aparte.
+**Dos funciones, para limitar los permisos de administrador.** `FuncionFotos` no tiene `amplifygen3:Connect`. Solo `EliminarCuenta` lo tiene, limitado a la rama del ambiente, sin URL pública, y solo la invoca `FuncionFotos` (permiso `lambda:InvokeFunction` sobre ese único ARN). Hace una sola cosa: borrar el id que recibe.
+
+### Topes de fotos que cuentan aunque la foto se olvide
+`olvidar_fotos` no borra el registro: lo marca con `olvidada_en` y deja sin foto a los reportes y perfiles que la usaban. Por eso las autorizaciones siguen contando:
+- Reportes: 20 autorizaciones por sitio y hora, vigentes u olvidadas.
+- Perfiles: 3 fotos vigentes por persona, y además 6 autorizaciones por persona y hora, vigentes u olvidadas. Cambiar la foto de forma normal usa una autorización cada vez y sigue funcionando.
+- `fotos_visibles`, `fotos_borrables` y `fotos_sin_uso` solo miran fotos vigentes.
+- Al salir una persona del comité (la quitan o borra su cuenta), un trigger marca olvidadas sus fotos de perfil.
+- `fotos_sin_uso` solo encuentra registros vigentes sin uso. Los archivos de fotos olvidadas, de cuentas borradas o puestos sin registro los encuentra `/limpiar`. En la página, el botón de limpieza de coordinación hace las dos cosas.
+
+### Lo que la función no puede comprobar
+S3 no revisa el contenido: el formulario firmado exige `Content-Type: image/jpeg` y el tamaño, pero un archivo que no sea JPEG con esa etiqueta se guarda. Las fotos se sirven siempre con `ResponseContentType: image/jpeg` y solo se usan en `<img>`. Un JWT vale 15 minutos aunque la cuenta se borre; la base ya no la reconoce como miembro.
 
 ## Orden para crear el backend en AWS
 La app ya existe y se publica desde git. No la borres ni crees otra.

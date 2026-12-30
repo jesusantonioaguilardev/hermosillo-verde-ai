@@ -12,7 +12,8 @@ const META = /<meta http-equiv="Content-Security-Policy" content="([^"]*)">/;
 const ENTORNO = {
     AMPLIFY_BACKEND_URL: 'https://abc123.backend.example-amplify.test',
     AMPLIFY_BACKEND_PUBLISHABLE_KEY: 'hpk_v1.clave-publica-de-prueba',
-    FOTOS_URL: 'https://fotos123.lambda-url.us-east-2.on.aws/'
+    FOTOS_URL: 'https://fotos123.lambda-url.us-east-2.on.aws/',
+    FOTOS_BUCKET_URL: 'https://hv-fotos.s3.us-east-2.amazonaws.com/'
 };
 
 function compilar(env = ENTORNO) {
@@ -38,7 +39,7 @@ test('las páginas llevan la misma política de seguridad que vercel.json', () =
 });
 
 test('la compilación pone en cada página la política con las direcciones exactas del ambiente', () => {
-    const { salida, leer: dist } = compilar({ ...ENTORNO, FOTOS_BUCKET_URL: 'https://hv-fotos.s3.us-east-2.amazonaws.com/' });
+    const { salida, leer: dist } = compilar();
     try {
         const esperada = politica({ backend: 'https://abc123.backend.example-amplify.test', funcion: 'https://fotos123.lambda-url.us-east-2.on.aws', bucket: 'https://hv-fotos.s3.us-east-2.amazonaws.com' });
         for (const pagina of PAGINAS) {
@@ -79,13 +80,14 @@ test('compilar falla con un mensaje claro si falta una variable o la dirección 
     }
     assert.throws(() => compilar({ ...ENTORNO, AMPLIFY_BACKEND_URL: 'http://backend.example-amplify.test' }), /debe empezar con https/);
     assert.throws(() => compilar({ ...ENTORNO, FOTOS_URL: 'ftp://fotos.test' }), /debe empezar con https/);
+    assert.throws(() => compilar({ ...ENTORNO, FOTOS_BUCKET_URL: 'http://bucket.s3.amazonaws.com' }), /debe empezar con https/);
     assert.throws(() => compilar({ ...ENTORNO, FOTOS_URL: 'no es una dirección' }), /no es una dirección válida/);
     assert.throws(() => compilar({ ...ENTORNO, AMPLIFY_BACKEND_URL: 'https://usuario:clave@backend.test' }), /usuario ni contraseña/);
     assert.throws(() => compilar({ ...ENTORNO, AMPLIFY_BACKEND_PUBLISHABLE_KEY: "x'; alert(1); '" }), /caracteres/);
 });
 
 test('en la propia computadora se acepta http://localhost, y solo ahí', () => {
-    const { salida, leer: dist } = compilar({ AMPLIFY_BACKEND_URL: 'http://localhost:3001', AMPLIFY_BACKEND_PUBLISHABLE_KEY: 'hpk_v1.local', FOTOS_URL: 'http://127.0.0.1:3002' });
-    try { assert.match(dist('index.html').match(META)[1], /connect-src 'self' http:\/\/localhost:3001 http:\/\/127\.0\.0\.1:3002 https:\/\/api/); } finally { rmSync(salida, { recursive: true, force: true }); }
+    const { salida, leer: dist } = compilar({ AMPLIFY_BACKEND_URL: 'http://localhost:3001', AMPLIFY_BACKEND_PUBLISHABLE_KEY: 'hpk_v1.local', FOTOS_URL: 'http://127.0.0.1:3002', FOTOS_BUCKET_URL: 'http://localhost:8333' });
+    try { assert.match(dist('index.html').match(META)[1], /connect-src 'self' http:\/\/localhost:3001 http:\/\/127\.0\.0\.1:3002 http:\/\/localhost:8333 https:\/\/api/); } finally { rmSync(salida, { recursive: true, force: true }); }
     assert.throws(() => compilar({ ...ENTORNO, AMPLIFY_BACKEND_URL: 'http://localhost.evil.test:3001' }), /debe empezar con https/);
 });

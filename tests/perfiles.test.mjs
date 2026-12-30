@@ -45,7 +45,8 @@ test('las fotos de perfil son privadas y propias', async () => {
     assert.equal((await pedir('coord', 'fotos_borrables')).filas.length, 1);
     assert.equal((await pedir('beto', 'olvidar_fotos')).filas[0].olvidar_fotos, 0);
     assert.equal((await pedir('ana', 'olvidar_fotos')).filas[0].olvidar_fotos, 1);
-    assert.equal((await db.query('select 1 from privado.fotos where ruta = $1', [ruta])).rows.length, 0);
+    assert.ok((await db.query('select olvidada_en from privado.fotos where ruta = $1', [ruta])).rows[0].olvidada_en, 'el registro se queda, marcado como olvidado');
+    assert.equal((await pedir('ana', 'fotos_visibles')).filas.length, 0, 'una foto olvidada ya no se ve');
     await permite('ana', SUBIR); // al olvidar una, hay lugar para otra
 });
 
@@ -85,8 +86,10 @@ test('al borrar una cuenta se conservan sus sitios sin autor y sus fotos quedan 
     await db.query('delete from auth."user" where id = $1', [ID.ana]);
     assert.equal((await db.query('select 1 from miembros where usuario_id = $1', [ID.ana])).rows.length, 0);
     assert.equal((await db.query('select 1 from sitios where creado_por is null')).rows.length, sitiosDeAna);
+    assert.ok((await db.query('select olvidada_en from privado.fotos where ruta = $1', [registrada])).rows[0].olvidada_en, 'sus fotos de perfil quedan olvidadas');
     await db.query("update privado.fotos set creado_en = now() - interval '2 hours'");
-    assert.ok((await permite('coord', 'select * from fotos_sin_uso()')).filas.some(f => f.ruta === registrada), 'su foto queda para limpiar');
+    assert.ok(!(await permite('coord', 'select * from fotos_sin_uso()')).filas.some(f => f.ruta === registrada), 'ya no es una foto vigente');
+    assert.deepEqual((await permite('coord', `select * from fotos_sin_registro('perfiles', array['${registrada}'])`)).filas, [{ ruta: registrada }], 'el archivo se limpia con /limpiar');
     await niega('beto', 'select borrar_mi_cuenta()', /does not exist/);
 });
 

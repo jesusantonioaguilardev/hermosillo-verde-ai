@@ -1,6 +1,5 @@
-// Perfil del comité: contraseña nueva, datos propios y equipo.
-// Usa window.Panel de sitios.js. Los permisos viven en migrations/.
-// La foto de perfil y el borrado de la cuenta propia llegan con la función de fotos (fase 4 de la mudanza a AWS).
+// Perfil del comité: contraseña nueva, datos propios, foto y equipo.
+// Usa window.Panel de sitios.js. Los permisos viven en migrations/; las fotos y el borrado de la cuenta pasan por la función de fotos.
 (function () {
     const P = window.Panel;
     const { el, boton, aviso, campo } = P;
@@ -60,10 +59,11 @@
     P.verPerfil = async function (mensaje) {
         await P.recargarMiembro();
         const yo = P.miembro;
-        if (!P.usuario) return P.verAcceso('Tu sesión terminó. Entra de nuevo.');
+        if (!P.usuario) return P.verAcceso('Tu sesión terminó. Vuelve a entrar.');
         if (!yo) return verSinAlta();
 
         const estado = el('div');
+        const avatarPropio = avatar(yo, 'grande');
         const equipo = el('div', {}, el('p', { class: 'nota' }, 'Cargando...'));
         const guardar = el('button', { type: 'submit', class: 'btn primario' }, 'Guardar cambios');
         const form = el('form', { onsubmit: evento => {
@@ -80,19 +80,26 @@
             campo('Comité', { name: 'comite', minlength: 3, maxlength: 80, value: yo.comite || '' }),
             estado, guardar);
 
+        const archivo = el('input', { type: 'file', accept: 'image/*', class: 'hidden', onchange: () => {
+            if (archivo.files[0]) P.conEspera(cambiar, () => cambiarFoto(yo, archivo.files[0]));
+        } });
+        const cambiar = boton(yo.foto_path ? 'Cambiar foto' : 'Agregar foto', () => archivo.click());
+        const quitar = yo.foto_path && boton('Quitar foto', () => P.conEspera(quitar, () => cambiarFoto(yo, null)));
+
+        const limpieza = el('div');
         const vista = P.pintarCuenta(
             el('h2', {}, 'Mi perfil'),
             mensaje && aviso(mensaje, 'ok'),
-            el('div', { class: 'perfil-foto' }, avatar(yo, 'grande')),
+            el('div', { class: 'perfil-foto' }, avatarPropio, el('div', {}, archivo, cambiar, quitar || null)),
             el('p', { class: 'nota' }, `${P.usuario.email} · ${ROLES[yo.rol]}`),
-            el('p', { class: 'nota' }, 'Tu nombre y comité solo los ve el comité. Tu correo solo lo ves tú.'),
+            el('p', { class: 'nota' }, 'Tu nombre, comité y foto solo los ve el comité. Tu correo solo lo ves tú.'),
             form,
             el('h3', {}, 'Equipo'),
             equipo,
+            limpieza,
             yo.rol === 'coordinador' && boton('Ver bitácora de cambios', verBitacora),
             el('h3', {}, 'Tus datos'),
-            el('div', { class: 'fila' }, boton('Descargar mis datos', descargarDatos)),
-            el('p', { class: 'nota' }, 'Borrar tu cuenta desde la página todavía no está disponible.'),
+            el('div', { class: 'fila' }, boton('Descargar mis datos', descargarDatos), boton('Borrar mi cuenta', verBorrarCuenta, 'peligro')),
             boton('Cerrar sesión', P.salir, 'enlace')
         );
 
@@ -100,8 +107,55 @@
         if (!P.sigueEn(vista)) return;
         if (error) return equipo.replaceChildren(aviso('No se pudo cargar el equipo.', 'error'));
 
-        equipo.replaceChildren(...data.map(m => filaMiembro(m, yo)));
+        const fotos = await P.verFotos('perfiles', data.map(m => m.foto_path).filter(Boolean));
+        if (!P.sigueEn(vista)) return;
+        ponerFoto(avatarPropio, fotos[yo.foto_path]);
+        equipo.replaceChildren(...data.map(m => filaMiembro(m, yo, fotos[m.foto_path])));
+        if (yo.rol === 'coordinador') ofrecerLimpieza(limpieza);
     };
+
+    // Fotos que se subieron sin terminar el reporte, o que quedaron de cuentas que se fueron: se borran sus archivos.
+    function ofrecerLimpieza(nodo) {
+        const borrar = boton('Buscar y borrar fotos sin uso', () => P.conEspera(borrar, async () => {
+            let total = 0;
+            const { data, error } = await P.db.rpc('fotos_sin_uso');
+            if (error) return window.alert(P.mensajeError(error));
+            for (const carpeta of ['reportes', 'perfiles']) {
+                total += await P.borrarFotos(carpeta, data.filter(f => f.bucket === carpeta).map(f => f.ruta));
+            }
+            const { datos, error: fallo } = await P.pedirFuncion('/limpiar', {});
+            if (fallo) return window.alert(P.mensajeError(fallo));
+            total += datos.borradas;
+            P.verPerfil(total ? `Se borraron ${total} ${total === 1 ? 'foto sin uso' : 'fotos sin uso'}.` : 'No había fotos sin uso.');
+        }));
+        nodo.replaceChildren(el('h3', {}, 'Limpieza'),
+            el('p', { class: 'nota' }, 'Reportes sin terminar y cuentas que ya no están dejan fotos que nadie usa. Solo se borran las de más de una hora.'), borrar);
+    }
+
+    function ponerFoto(nodo, url) {
+        if (url) nodo.replaceChildren(el('img', { src: url, alt: '' }));
+    }
+
+    // Sube la nueva (la base autoriza y cuenta cada subida), la pone en el perfil y borra la anterior.
+    async function cambiarFoto(yo, archivo) {
+        let ruta = null;
+        if (archivo) {
+            let foto;
+            try {
+                foto = await P.reducirFoto(archivo, { lado: 320, cuadrada: true });
+            } catch (e) {
+                return window.alert('No se pudo abrir esa imagen. Prueba con otra.');
+            }
+            const subida = await P.subirFoto('perfiles', foto);
+            if (subida.error) return window.alert(P.mensajeError(subida.error));
+            ruta = subida.ruta;
+        }
+        const error = P.sinPermiso(await P.db.from('miembros').update({ foto_path: ruta }).eq('usuario_id', yo.usuario_id).select('usuario_id'));
+        const sobrante = error ? ruta : yo.foto_path;
+        if (sobrante) await P.borrarFotos('perfiles', [sobrante]);
+        if (error) return window.alert(P.mensajeError(error));
+        P.verPerfil(archivo ? 'Foto actualizada.' : 'Foto eliminada.');
+    }
 
     function avatar(miembro, clase = '') {
         const iniciales = miembro.nombre.trim().split(/\s+/).slice(0, 2).map(p => [...p][0].toUpperCase()).join('');
@@ -110,8 +164,9 @@
 
     // ---------- Equipo ----------
 
-    function filaMiembro(miembro, yo) {
+    function filaMiembro(miembro, yo, url) {
         const imagen = avatar(miembro);
+        ponerFoto(imagen, url);
         const esYo = miembro.usuario_id === yo.usuario_id;
         const datos = el('span', {}, el('strong', {}, esYo ? `${miembro.nombre} (tú)` : miembro.nombre),
             [miembro.comite, ROLES[miembro.rol]].filter(Boolean).join(' · '));
@@ -183,5 +238,29 @@
         const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
         el('a', { href: url, download: 'mis_datos_hermosillo_verde.json' }).click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // ---------- Borrar mi cuenta ----------
+
+    // La función de fotos comprueba la contraseña en el servidor y borra la cuenta, el perfil y la foto.
+    // Los sitios y conteos que registraste se quedan, sin tu nombre.
+    function verBorrarCuenta() {
+        const estado = el('div');
+        const enviar = el('button', { type: 'submit', class: 'btn peligro' }, 'Borrar mi cuenta para siempre');
+        const form = el('form', { onsubmit: evento => {
+            evento.preventDefault();
+            P.conEspera(enviar, async () => {
+                const { error } = await P.pedirFuncion('/borrar-cuenta', { clave: form.clave.value });
+                if (error) return estado.replaceChildren(aviso(P.mensajeError(error), 'error'));
+                await P.cuentaBorrada();
+            });
+        } },
+            campo('Escribe tu contraseña para confirmar', { name: 'clave', type: 'password', required: true, autocomplete: 'current-password' }),
+            estado,
+            el('div', { class: 'fila' }, enviar, boton('Cancelar', () => P.verPerfil())));
+
+        P.pintarCuenta(el('h2', {}, 'Borrar mi cuenta'),
+            el('p', { class: 'nota' }, `Cuenta: ${P.usuario.email}. Se borran tu acceso, tu nombre, tu comité y tu foto. Los sitios y conteos que registraste se quedan, sin tu nombre. No se puede deshacer.`),
+            form);
     }
 })();
