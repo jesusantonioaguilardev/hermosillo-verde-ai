@@ -63,10 +63,12 @@ test('dist/ lleva solo los archivos públicos y la configuración del ambiente',
         for (const privado of ['migrations', 'tests', 'supabase', '.kiro', 'amplify.jsonc', 'amplify.local.json', '.secrets', 'herramientas', 'promocion']) {
             assert.ok(!existsSync(path.join(salida, privado)), privado);
         }
+        const etiqueta = dist('index.html').match(/<script src="js\/config\.js[^>]*>/)[0];
+        assert.match(etiqueta, /data-backend="https:\/\/abc123\.backend\.example-amplify\.test"/);
+        assert.match(etiqueta, /data-clave="hpk_v1\.clave-publica-de-prueba"/);
+        assert.match(etiqueta, /data-fotos="https:\/\/fotos123\.lambda-url\.us-east-2\.on\.aws"/);
         const config = dist('js/config.js');
-        assert.match(config, /window\.AMPLIFY_BACKEND_URL = "https:\/\/abc123\.backend\.example-amplify\.test";/);
-        assert.match(config, /window\.AMPLIFY_BACKEND_PUBLISHABLE_KEY = "hpk_v1\.clave-publica-de-prueba";/);
-        assert.match(config, /window\.FOTOS_URL = "https:\/\/fotos123\.lambda-url\.us-east-2\.on\.aws";/);
+        assert.ok(!config.includes('abc123'), 'las direcciones no van en un archivo aparte de la CSP');
         assert.match(config, /OPENWEATHER_API_KEY/);
         assert.ok(!archivos(salida).some(f => /\.(js|html)$/.test(f) && /supabase\.co|SUPABASE_/.test(readFileSync(f, 'utf8'))), 'nada apunta ya a Supabase');
         assert.ok(statSync(path.join(salida, 'vendor/amplify-backend-1.0.0/amplify-backend.js')).size > 100000);
@@ -90,4 +92,18 @@ test('en la propia computadora se acepta http://localhost, y solo ahí', () => {
     const { salida, leer: dist } = compilar({ AMPLIFY_BACKEND_URL: 'http://localhost:3001', AMPLIFY_BACKEND_PUBLISHABLE_KEY: 'hpk_v1.local', FOTOS_URL: 'http://127.0.0.1:3002', FOTOS_BUCKET_URL: 'http://localhost:8333' });
     try { assert.match(dist('index.html').match(META)[1], /connect-src 'self' http:\/\/localhost:3001 http:\/\/127\.0\.0\.1:3002 http:\/\/localhost:8333 https:\/\/api/); } finally { rmSync(salida, { recursive: true, force: true }); }
     assert.throws(() => compilar({ ...ENTORNO, AMPLIFY_BACKEND_URL: 'http://localhost.evil.test:3001' }), /debe empezar con https/);
+});
+
+test('cada página pide sus archivos con la huella del contenido, para no mezclar copias guardadas de dos publicaciones', () => {
+    const { salida, leer: dist } = compilar();
+    try {
+        for (const pagina of PAGINAS) {
+            const rutas = [...dist(pagina).matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)="((?:js|css|data|vendor)\/[^"]+)"/g)].map(m => m[1]);
+            assert.ok(rutas.length >= 2, pagina);
+            for (const ruta of rutas) {
+                assert.match(ruta, /\.(js|css)\?v=[0-9a-f]{10}$/, `${pagina}: ${ruta}`);
+                assert.ok(existsSync(path.join(salida, ruta.split('?')[0])), ruta);
+            }
+        }
+    } finally { rmSync(salida, { recursive: true, force: true }); }
 });
