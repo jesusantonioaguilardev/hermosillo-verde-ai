@@ -10,14 +10,14 @@ Orden obligatorio. **[PERSONA]** marca lo que hace quien coordina: detente, da i
   - [x] 1.5 Agregar `.kiro` a `.vercelignore`. La carpeta `.kiro/` sí se sube a `aws-datos` para conservar el avance; revisar antes de cada commit que no tenga correos, cuentas, ARN ni claves
   - _Requisitos: 4.1_
 
-- [ ] 2. Base de datos y permisos (primer pull request)
-  - [ ] 2.1 Agregar el backend local con `aws amplifygen3 local backend add`. Este comando reescribe `amplify.jsonc`: restaurar su comentario y comprobar que el bloque `deploy` no cambió. Ignorar en git `.secrets/` y `amplify.local.json`
-  - [ ] 2.2 Resolver con pruebas pequeñas los "Puntos por comprobar" 1 a 4 de `design.md` y anotar ahí el resultado
-  - [ ] 2.3 Escribir la migración de tablas, funciones, triggers, grants y políticas
-  - [ ] 2.4 Adaptar `tests/base.mjs` y las pruebas para correr las migraciones. Conservar cada caso de permiso que existe hoy
-  - [ ] 2.5 Agregar pruebas: el último coordinador no se puede borrar, y las reglas de fotos
-  - [ ] 2.6 Probar los permisos por la Data API local como visitante, cuenta sin alta, miembro y coordinador
-  - [ ] 2.7 Correr las pruebas y abrir el pull request. **Detenerse**
+- [x] 2. Base de datos y permisos (primer pull request)
+  - [x] 2.1 Agregar el backend local con `aws amplifygen3 local backend add`. Este comando reescribe `amplify.jsonc`: restaurar su comentario y comprobar que el bloque `deploy` no cambió. Ignorar en git `.secrets/` y `amplify.local.json`
+  - [x] 2.2 Resolver con pruebas pequeñas los "Puntos por comprobar" 1 a 4 de `design.md` y anotar ahí el resultado
+  - [x] 2.3 Escribir la migración de tablas, funciones, triggers, grants y políticas
+  - [x] 2.4 Adaptar `tests/base.mjs` y las pruebas para correr las migraciones. Conservar cada caso de permiso que existe hoy
+  - [x] 2.5 Agregar pruebas: el último coordinador no se puede borrar, y las reglas de fotos
+  - [x] 2.6 Probar los permisos por la Data API local como visitante, cuenta sin alta, miembro y coordinador
+  - [x] 2.7 Correr las pruebas y abrir el pull request. **Detenerse**
   - _Requisitos: 1.1 a 1.9, 3.2 a 3.6_
 
 - [ ] 3. Página y cuentas (segundo pull request)
@@ -33,9 +33,9 @@ Orden obligatorio. **[PERSONA]** marca lo que hace quien coordina: detente, da i
 
 - [ ] 4. Fotos y borrado de cuenta (tercer pull request)
   - [ ] 4.1 Escribir `functions/template.yaml`: bucket privado, función, permisos mínimos y CORS exacto
-  - [ ] 4.2 Escribir la función con las operaciones de `design.md`
+  - [ ] 4.2 Escribir la función con las operaciones de `design.md`, incluida `/limpiar` (solo coordinación) y la migración nueva que la apoya. Ver "Archivos sin registro"
   - [ ] 4.3 Conectar la página: subir, ver y borrar fotos, y borrar la cuenta
-  - [ ] 4.4 Probar la función: sin sesión, con sesión ajena, con rutas ajenas, con archivos grandes y con otro tipo de archivo
+  - [ ] 4.4 Probar la función: sin sesión, con sesión ajena, con rutas ajenas, con archivos grandes y con otro tipo de archivo. Además: olvidar una foto sin borrar el archivo y confirmar que `/limpiar` la elimina, y que `/limpiar` rechaza a quien no es coordinación
   - [ ] 4.5 Correr las pruebas y abrir el pull request. **Detenerse**
   - _Requisitos: 2.5, 3.1 a 3.6_
 

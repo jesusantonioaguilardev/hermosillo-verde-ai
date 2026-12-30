@@ -47,10 +47,10 @@ test('borrar un sitio deja una sola anotación', async () => {
     assert.deepEqual([filas[0].accion, filas[0].tabla, filas[0].sitio], ['delete', 'sitios', 'Parque Nuevo']);
 });
 
-test('borrar la cuenta funciona y quita la relación con la persona', async () => {
+test('borrar la cuenta quita la relación con la persona', async () => {
     await bien('ana', altaSitio());
-    const jwt = { amr: [{ method: 'password', timestamp: Math.floor(Date.now() / 1000) }] };
-    await bien('ana', 'select borrar_mi_cuenta()', { jwt });
+    // La cuenta se borra desde el servidor (función Lambda), no como la propia persona.
+    await db.query('delete from auth."user" where id = $1', [ID.ana]);
     assert.equal((await db.query('select 1 from privado.bitacora where autor = $1', [ID.ana])).rows.length, 0);
     assert.ok(!JSON.stringify(await ver()).includes('Ana'));
 });

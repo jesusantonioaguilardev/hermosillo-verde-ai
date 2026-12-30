@@ -42,20 +42,22 @@ test('cada quien corrige lo suyo y solo coordinación borra', async () => {
 });
 
 test('un reporte queda oculto hasta que se revisa', async () => {
-    const foto = `${sitio}/a.jpg`;
-    await permite(null, `insert into storage.objects (bucket_id, name) values ('reportes', '${foto}')`);
-    await niega(null, "insert into storage.objects (bucket_id, name) values ('reportes', 'no-existe/a.jpg')", PERMISO);
+    const foto = (await permite(null, `select autorizar_subida('reportes', '${sitio}') as ruta`)).filas[0].ruta;
+    const rutas = `array['${foto}']`;
+    await niega(null, "select autorizar_subida('reportes', 'no-existe')", /No existe ese sitio/);
     await permite(null, `insert into reportes (sitio_id, estado, foto_path) values ('${sitio}', 'bien', '${foto}')`);
     await niega(null, `insert into reportes (sitio_id, estado, revisado) values ('${sitio}', 'bien', true)`, PERMISO);
     await niega(null, `insert into reportes (sitio_id, estado, foto_path) values ('${sitio}', 'bien', 'otro/a.jpg')`, /foto_del_sitio/);
+    await niega(null, `insert into reportes (sitio_id, estado, foto_path) values ('${sitio}', 'bien', '${sitio}/sin-registrar.jpg')`, /reportes_foto_registrada/);
     for (const quien of [null, 'extrano']) {
         assert.equal((await permite(quien, 'select id from reportes')).filas.length, 0);
-        assert.equal((await permite(quien, 'select id from storage.objects')).filas.length, 0);
+        assert.equal((await permite(quien, `select * from fotos_visibles('reportes', ${rutas})`)).filas.length, 0);
     }
+    assert.equal((await permite('ana', `select * from fotos_visibles('reportes', ${rutas})`)).filas.length, 1, 'el comité ve la foto sin revisar');
     await niega(null, 'update reportes set revisado = true', PERMISO);
     await permite('beto', 'update reportes set revisado = true');
     assert.equal((await permite(null, 'select id from reportes')).filas.length, 1);
-    assert.equal((await permite(null, 'select id from storage.objects')).filas.length, 1);
+    assert.equal((await permite(null, `select * from fotos_visibles('reportes', ${rutas})`)).filas.length, 1);
 });
 
 test('hay un tope de reportes por hora', async () => {

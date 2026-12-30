@@ -129,6 +129,7 @@ Operaciones de la función, todas con `POST`:
 | `/subir` | Llama a `autorizar_subida` y devuelve un **presigned POST** de 5 minutos |
 | `/ver` | Llama a `fotos_visibles` y devuelve enlaces `GET`: 1 hora en reportes, 10 minutos en perfiles |
 | `/borrar` | `fotos_borrables`, borra en S3 y después llama a `olvidar_fotos` |
+| `/limpiar` | Solo coordinación. Lista los archivos del bucket con más de una hora, pregunta a la base cuáles no tienen registro y los borra. Ver "Archivos sin registro" |
 | `/borrar-cuenta` | Ver abajo |
 
 - Usa presigned POST, no PUT: permite exigir `content-length-range` (1,048,576 bytes en reportes y 204,800 en perfiles) y `Content-Type: image/jpeg`.
@@ -138,6 +139,14 @@ Operaciones de la función, todas con `POST`:
 - Bucket con bloqueo de acceso público, cifrado, solo HTTPS y `DeletionPolicy: Retain`. Los permisos de la función se limitan a esos dos prefijos.
 - Limita la concurrencia de la función para acotar costos. Una cuenta nueva puede tener un tope bajo que lo impida; si falla, infórmalo.
 - No registres tokens, contraseñas, comentarios ni enlaces firmados.
+
+### Archivos sin registro
+`olvidar_fotos` está abierta a cualquier miembro desde el navegador, porque `/borrar` la usa con el token de quien pide. Un miembro puede llamarla directamente: el registro se borra, el archivo sigue en S3 y `fotos_sin_uso` ya no lo encuentra, porque esa función solo mira `privado.fotos`. También le permite rebasar el tope de 3 fotos de perfil, que se cuenta sobre esa tabla.
+
+Solución, en la fase 4:
+- Una migración nueva agrega una función en `public`, por ejemplo `fotos_sin_registro(carpeta, rutas)`, que recibe rutas del bucket y devuelve las que no están en `privado.fotos`. Solo coordinación puede usarla: la propia función comprueba `privado.es_coordinador()`.
+- `/limpiar` reenvía el token de quien pide. No usa `service_role` ni permisos de administrador. Lista los archivos de `reportes/` y `perfiles/` con más de una hora, pregunta a la base cuáles no tienen registro y borra esos. Devuelve solo cuántos borró.
+- Prueba: olvidar una foto sin borrar el archivo, comprobar que `/limpiar` lo elimina, y que alguien que no es coordinador recibe un rechazo y no se borra nada.
 
 ### Borrar la cuenta propia
 Reemplaza `borrar_mi_cuenta()` por `/borrar-cuenta`, que recibe el token y la contraseña:
@@ -181,6 +190,21 @@ No están claros en la documentación. Compruébalos en local antes de construir
 4. ¿La Data API permite `select` con grants por columna y tablas relacionadas, como `sitios(..., conteos(id, fecha, vivos))`, para `anon`?
 5. ¿El SDK empaquetado funciona en el navegador con la CSP actual? Ya se comprobó en Node que la versión 1.0.0 se empaqueta con esbuild (`--format=iife --platform=browser`, 216 KB), no contiene `eval` ni `new Function`, y tiene los métodos de la tabla de equivalencias.
 6. ¿Cuánto tarda la primera consulta después de que la base queda inactiva? Debe caber en los 3 segundos que tiene `anon`, o la página debe reintentar.
+
+**Resultados en el backend local (imagen 1.2.1, PostgreSQL 17.12):**
+
+1. **Sí.** Una función `security definer` de una migración lee `id` y `email` de `auth."user"`. `mis_datos`, `alta_miembro` y `anotar` funcionan así y no hace falta `auth.email()`. Quien entra con `db query` (`amplify_admin`) solo puede leer de esa tabla `id`, `name`, `email`, `emailVerified` y `createdAt`, y no puede usar `SET ROLE`.
+2. **Sí.** La Data API responde HTTP 400 con `code: "P0001"` y el texto exacto de `raise exception`, también en español.
+3. **Sí, la cascada se detiene.** Con un solo coordinador, `aws amplifygen3 local backend user delete` (la misma vía que usará la función Lambda) falla con HTTP 500 y la cuenta y su fila de `miembros` siguen intactas. El 500 no trae el texto: el mensaje del trigger solo aparece en `aws amplifygen3 local logs`. Por eso `/borrar-cuenta` debe comprobar el último coordinador **antes** de borrar y devolver su propio mensaje. Borrar a una persona del comité sí funciona y se lleva su fila.
+4. **Sí.** `anon` puede pedir `sitios?select=id,nombre,arboles,conteos(id,fecha,vivos)` con grants por columna. `creado_por` y `select=*` se rechazan con `42501`, igual que hoy. Un miembro sí ve `creado_por`.
+5. Pendiente (fase 3).
+6. Pendiente (fase 5, en la nube).
+
+**Otros hallazgos de la fase 2:**
+- Para llamar a la Data API como una persona, el inicio de sesión (`POST /auth/sign-in/email`) da una cookie, y `GET /auth/token` la cambia por el JWT que va en `Authorization: Bearer`. El token de sesión no sirve como `Bearer`.
+- `aws amplifygen3 local reset` solo vacía el esquema `public`. Como las migraciones también crean objetos en `privado`, para reiniciar la base local hay que borrar ese esquema antes: `aws amplifygen3 local db query "drop schema if exists privado cascade"` y después `aws amplifygen3 local reset --yes`. Es solo para la base local; en preview y producción cada migración se aplica una vez.
+- La Data API responde `409 WRITE_CONFLICT` cuando la RLS rechaza una inserción, como dice "Errores que cambian". Una actualización o un borrado sin permiso devuelve 0 filas sin error.
+- Las tablas nuevas de `public` salen con RLS activada. Aun así las migraciones la activan de forma explícita.
 
 Si alguno falla y obliga a cambiar el diseño, detente y explica las opciones.
 
