@@ -53,18 +53,17 @@ index.html                 página
 css/style.css              estilos
 js/app.js                  mapa, cálculos y diagnóstico
 js/sitios.js               sitios, conteos y reportes vecinales
-js/perfil.js               perfil, equipo y contraseña inicial
+js/perfil.js               perfil, equipo y contraseña nueva
 js/datos.js                descarga de datos abiertos
-js/config.js               claves de OpenWeatherMap y Supabase
+js/config.js               clave de OpenWeatherMap y direcciones del backend (las escribe herramientas/construir.mjs)
 js/redirigir.js            manda la dirección vieja de GitHub Pages a la de Vercel
 supabase/schema.sql        tablas y permisos
 metodologia.html           fórmulas, fuentes y límites
 privacidad.html            aviso de privacidad
-img/google.svg             logotipo del botón de Google
-vendor/                    Leaflet, Font Awesome y cliente de Supabase, con su versión en el nombre
+vendor/                    Leaflet, Font Awesome y el SDK del backend de Amplify, con su versión en el nombre
 vercel.json                cabeceras de seguridad de la página publicada
 data/colonias_hermosillo.js  colonias en GeoJSON
-herramientas/              programas que generan los datos del mapa
+herramientas/              programas que generan los datos del mapa y herramientas/construir.mjs, que compila la página para AWS
 ```
 
 ## Pruebas

@@ -20,15 +20,15 @@ Orden obligatorio. **[PERSONA]** marca lo que hace quien coordina: detente, da i
   - [x] 2.7 Correr las pruebas y abrir el pull request. **Detenerse**
   - _Requisitos: 1.1 a 1.9, 3.2 a 3.6_
 
-- [ ] 3. Página y cuentas (segundo pull request)
-  - [ ] 3.1 Empaquetar el SDK del navegador en `vendor/`
-  - [ ] 3.2 Crear el programa de compilación que genera `dist/` con la configuración y la CSP de cada ambiente
-  - [ ] 3.3 Configurar `backend.auth` según `design.md`
-  - [ ] 3.4 Cambiar las llamadas de `js/sitios.js` y `js/perfil.js`. Quitar el acceso con Google
-  - [ ] 3.5 Agregar "Olvidé mi contraseña" y la pantalla para elegir una nueva
-  - [ ] 3.6 Adaptar los mensajes de error y el aviso de backend sin respuesta
-  - [ ] 3.7 Probar en el navegador contra el backend local, a 375 y 1366 px, sin errores en la consola
-  - [ ] 3.8 Correr las pruebas y abrir el pull request. **Detenerse**
+- [x] 3. Página y cuentas (segundo pull request)
+  - [x] 3.1 Empaquetar el SDK del navegador en `vendor/`
+  - [x] 3.2 Crear el programa de compilación que genera `dist/` con la configuración y la CSP de cada ambiente
+  - [x] 3.3 Configurar `backend.auth` según `design.md`
+  - [x] 3.4 Cambiar las llamadas de `js/sitios.js` y `js/perfil.js`. Quitar el acceso con Google. Las fotos y el borrado de cuenta quedan ocultos hasta la fase 4 (en la 4.3 hay que volver a mostrarlos, y la frase "y foto" del perfil)
+  - [x] 3.5 Agregar "Olvidé mi contraseña" y la pantalla para elegir una nueva
+  - [x] 3.6 Adaptar los mensajes de error y el aviso de backend sin respuesta
+  - [x] 3.7 Probar en el navegador contra el backend local, a 375 y 1366 px, sin errores en la consola
+  - [x] 3.8 Correr las pruebas y abrir el pull request. **Detenerse**
   - _Requisitos: 2.1 a 2.4, 2.6, 4.2 a 4.4_
 
 - [ ] 4. Fotos y borrado de cuenta (tercer pull request)

@@ -52,7 +52,7 @@ test('solo el comité borra fotos de reportes, y solo se olvidan las que puede b
 });
 
 test('coordinación ve solo las fotos que nadie usa', async () => {
-    const usada = (await db.query('select ruta from privado.fotos where ruta like $1 limit 1', [`${sitio}/%`])).rows[0].ruta;
+    const usada = (await db.query('select ruta from privado.fotos where ruta like $1 order by creado_en, ruta limit 1', [`${sitio}/%`])).rows[0].ruta;
     await db.query("update privado.fotos set creado_en = now() - interval '2 hours' where ruta = $1", [usada]);
     await como(null, `insert into reportes (sitio_id, estado, foto_path) values ('${sitio}', 'bien', '${usada}')`);
     await db.query("insert into privado.fotos (carpeta, ruta, creado_en) values ('perfiles', $1, now() - interval '2 hours')", [`${ID.beto}/vieja.jpg`]);

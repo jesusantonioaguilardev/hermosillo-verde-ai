@@ -202,10 +202,6 @@ a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visibl
 .btn.cuenta { flex: none; min-height: 40px; padding: 6px 14px; }
 .btn.cuenta.activo { background: var(--acento-suave); border-color: var(--acento); }
 
-.btn.google { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; margin-top: 16px; border-color: #747775; color: #1f1f1f; }
-.btn.google:hover { background: #f7f8f8; }
-.separador { display: flex; align-items: center; gap: 12px; margin: 18px 0 4px; font-size: 13px; color: var(--tenue); }
-.separador::before, .separador::after { content: ''; flex: 1; height: 1px; background: var(--linea); }
 
 .close-btn {
     display: flex;

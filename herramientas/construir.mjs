@@ -1,0 +1,111 @@
+// Compila la página para un ambiente de AWS Amplify: copia a dist/ solo los archivos públicos, escribe ahí
+// las direcciones del backend y pone en cada HTML la política de contenido (CSP) con las direcciones exactas.
+// Solo usa Node, sin dependencias. Amplify lo llama desde amplify.jsonc (deploy.build).
+//
+// Variables (todas públicas, ninguna es un secreto):
+//   AMPLIFY_BACKEND_URL              dirección del backend del ambiente (la pone Amplify)
+//   AMPLIFY_BACKEND_PUBLISHABLE_KEY  clave publicable del backend (la pone Amplify)
+//   FOTOS_URL                        dirección de la función de fotos (aws amplifygen3 var set FOTOS_URL ...)
+//   FOTOS_BUCKET_URL                 opcional: dirección del bucket de fotos, para ver y subir fotos (fase 4)
+//
+// En una computadora: AMPLIFY_BACKEND_URL=http://localhost:3001 AMPLIFY_BACKEND_PUBLISHABLE_KEY=hpk_v1.local \
+//   FOTOS_URL=http://localhost:3002 node herramientas/construir.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const PUBLICOS = ['index.html', 'metodologia.html', 'privacidad.html', 'css', 'js', 'data', 'vendor'];
+const PAGINAS = ['index.html', 'metodologia.html', 'privacidad.html'];
+const VARIABLES = ['AMPLIFY_BACKEND_URL', 'AMPLIFY_BACKEND_PUBLISHABLE_KEY', 'FOTOS_URL'];
+const LOCALES = ['localhost', '127.0.0.1'];
+
+// Sin backend es la política que llevan los archivos del repositorio y vercel.json (sin frame-ancestors: en <meta> no vale).
+export function politica({ backend, funcion, bucket } = {}) {
+    const unicas = lista => [...new Set(lista.filter(Boolean))];
+    return [
+        "default-src 'none'",
+        "script-src 'self'",
+        "style-src 'self'",
+        "font-src 'self'",
+        `img-src ${unicas(["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org', bucket]).join(' ')}`,
+        `connect-src ${unicas(["'self'", backend, funcion, bucket, 'https://api.openweathermap.org']).join(' ')}`,
+        "form-action 'self'",
+        "base-uri 'none'"
+    ].join('; ');
+}
+
+// Devuelve el origen exacto (sin ruta) o lanza un error claro. http:// solo se acepta en la propia computadora.
+function origen(nombre, valor) {
+    let url;
+    try {
+        url = new URL(valor);
+    } catch (e) {
+        throw new Error(`${nombre} no es una dirección válida: "${valor}"`);
+    }
+    const local = LOCALES.includes(url.hostname);
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
+        throw new Error(`${nombre} debe empezar con https:// (solo localhost puede usar http://): "${valor}"`);
+    }
+    if (url.username || url.password) throw new Error(`${nombre} no debe llevar usuario ni contraseña`);
+    return { origen: url.origin, completa: valor.replace(/\/+$/, '') };
+}
+
+export function leerConfiguracion(env) {
+    const faltan = VARIABLES.filter(nombre => !env[nombre] || !env[nombre].trim());
+    if (faltan.length) {
+        throw new Error(`Falta ${faltan.join(', ')}. Amplify pone las dos primeras cuando existe el backend del ambiente; FOTOS_URL se guarda con "aws amplifygen3 var set FOTOS_URL <dirección> --env <ambiente>".`);
+    }
+    const clave = env.AMPLIFY_BACKEND_PUBLISHABLE_KEY.trim();
+    if (!/^[A-Za-z0-9._-]+$/.test(clave)) throw new Error('AMPLIFY_BACKEND_PUBLISHABLE_KEY tiene caracteres que no esperaba.');
+    const backend = origen('AMPLIFY_BACKEND_URL', env.AMPLIFY_BACKEND_URL.trim());
+    const funcion = origen('FOTOS_URL', env.FOTOS_URL.trim());
+    const bucket = env.FOTOS_BUCKET_URL && env.FOTOS_BUCKET_URL.trim() ? origen('FOTOS_BUCKET_URL', env.FOTOS_BUCKET_URL.trim()) : null;
+    return { backend, funcion, bucket, clave };
+}
+
+// Cambia la línea `window.NOMBRE = '';` de js/config.js por el valor del ambiente.
+function escribirConfig(texto, valores) {
+    return Object.entries(valores).reduce((resultado, [nombre, valor]) => {
+        const linea = new RegExp(`^window\\.${nombre} = '';$`, 'm');
+        if (!linea.test(resultado)) throw new Error(`js/config.js debe tener la línea: window.${nombre} = '';`);
+        return resultado.replace(linea, () => `window.${nombre} = ${JSON.stringify(valor)};`);
+    }, texto);
+}
+
+const META_CSP = /<meta http-equiv="Content-Security-Policy" content="[^"]*">/g;
+
+export function construir({ env = process.env, raiz, salida } = {}) {
+    raiz ??= path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    salida ??= path.join(raiz, 'dist');
+    const { backend, funcion, bucket, clave } = leerConfiguracion(env);
+
+    fs.rmSync(salida, { recursive: true, force: true });
+    fs.mkdirSync(salida, { recursive: true });
+    for (const nombre of PUBLICOS) fs.cpSync(path.join(raiz, nombre), path.join(salida, nombre), { recursive: true });
+
+    const config = path.join(salida, 'js', 'config.js');
+    fs.writeFileSync(config, escribirConfig(fs.readFileSync(config, 'utf8'), {
+        AMPLIFY_BACKEND_URL: backend.completa,
+        AMPLIFY_BACKEND_PUBLISHABLE_KEY: clave,
+        FOTOS_URL: funcion.completa
+    }));
+
+    const meta = `<meta http-equiv="Content-Security-Policy" content="${politica({ backend: backend.origen, funcion: funcion.origen, bucket: bucket?.origen })}">`;
+    for (const pagina of PAGINAS) {
+        const ruta = path.join(salida, pagina);
+        const html = fs.readFileSync(ruta, 'utf8');
+        if ((html.match(META_CSP) || []).length !== 1) throw new Error(`${pagina} debe tener una sola política de contenido en <meta>.`);
+        fs.writeFileSync(ruta, html.replace(META_CSP, () => meta));
+    }
+    return { salida, backend: backend.origen };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+    try {
+        const { salida, backend } = construir();
+        console.log(`Listo: ${salida} (backend ${backend})`);
+    } catch (e) {
+        console.error(`No se pudo compilar: ${e.message}`);
+        process.exit(1);
+    }
+}

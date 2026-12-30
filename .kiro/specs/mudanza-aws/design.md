@@ -98,12 +98,20 @@ Errores que cambian:
 Hoy la CSP aparece en `vercel.json` y en las tres páginas HTML, y `tests/cabeceras.test.mjs` comprueba que coincidan. Con AWS, la dirección del backend cambia en cada ambiente.
 
 Crea `herramientas/construir.mjs`, en Node y sin dependencias. `amplify.jsonc` lo llama en `deploy.build`. Debe:
-1. Crear `dist/` solo con los archivos públicos: `index.html`, `metodologia.html`, `privacidad.html`, `css`, `js`, `data`, `img` y `vendor`. Usa una lista de lo permitido, no de lo prohibido.
+1. Crear `dist/` solo con los archivos públicos: `index.html`, `metodologia.html`, `privacidad.html`, `css`, `js`, `data` y `vendor`. Usa una lista de lo permitido, no de lo prohibido. (`img/` ya no existe: solo tenía el logotipo de Google.)
 2. Leer `AMPLIFY_BACKEND_URL`, `AMPLIFY_BACKEND_PUBLISHABLE_KEY` y `FOTOS_URL`, que son públicas, y escribir los valores en `dist/js/config.js`.
 3. Escribir en el HTML de `dist/` la CSP con las direcciones exactas del backend, la función y el bucket.
 4. Fallar con un mensaje claro si falta una variable o no es una URL `https://`. En local permite `http://localhost`.
 
 Amplify no permite cabeceras propias en páginas estáticas, así que la CSP va en `<meta>`, antes del primer `<script>`. Conserva también `<meta name="referrer">` y el bloqueo de marcos de `js/redirigir.js`. Actualiza la prueba para revisar el resultado de la compilación.
+
+**Hecho en la fase 3.** `herramientas/construir.mjs` exporta `politica()` y `construir()`. Los archivos del repositorio y `vercel.json` llevan `politica()` sin backend (solo OpenStreetMap y OpenWeatherMap), y la compilación la reemplaza por la del ambiente. `tests/cabeceras.test.mjs` revisa las dos cosas, además de los errores de compilación.
+- `FOTOS_BUCKET_URL` es una variable opcional que no estaba en este diseño: sirve para que la fase 4 agregue la dirección exacta del bucket (para ver y subir fotos) a `img-src` y `connect-src`. Si no existe, la CSP no la incluye.
+- `amplify.jsonc` llama `node herramientas/construir.mjs`. **Sin comprobar:** que el entorno de compilación de Amplify tenga Node. Se verá en la fase 5.
+- Un backend desplegado ya confía en la dirección de su propio ambiente, así que `redirectTo` de "Olvidé mi contraseña" (`${location.origin}/`) funciona sin `trustedOrigins`. En local no hay servidor de desarrollo, y sin ese origen el backend rechaza la petición con `INVALID_REDIRECT_URL`. Para probar en el navegador, agrega **solo en tu copia, sin subirlo**, `"trustedOrigins": ["http://localhost:8080"]` dentro de `backend.auth`. `tests/amplify.test.mjs` impide subirlo por error.
+- Un enlace de contraseña ya usado o vencido lo rechaza el propio backend, en una página suya en inglés (`/auth/callback/error?error=INVALID_TOKEN`), y no regresa a la nuestra. Hay que avisar a las personas del comité que, si ven esa página, pidan otro enlace con "Olvidé mi contraseña".
+- El correo de restablecimiento llega con asunto en español ("Restablece tu contraseña") gracias a `locale: 'es'`.
+- Si el backend no responde, la página muestra un aviso con "Reintentar" y el mapa de colonias sigue funcionando.
 
 ### Fotos
 Amplify Gen 3 no tiene almacenamiento de archivos con reglas propias, y las páginas estáticas no tienen servidor. Se usa un bucket S3 privado y una función Lambda con URL propia, en `functions/`, desplegada con AWS SAM.
