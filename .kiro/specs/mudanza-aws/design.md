@@ -182,6 +182,21 @@ No están claros en la documentación. Compruébalos en local antes de construir
 5. ¿El SDK empaquetado funciona en el navegador con la CSP actual? Ya se comprobó en Node que la versión 1.0.0 se empaqueta con esbuild (`--format=iife --platform=browser`, 216 KB), no contiene `eval` ni `new Function`, y tiene los métodos de la tabla de equivalencias.
 6. ¿Cuánto tarda la primera consulta después de que la base queda inactiva? Debe caber en los 3 segundos que tiene `anon`, o la página debe reintentar.
 
+**Resultados en el backend local (imagen 1.2.1, PostgreSQL 17.12):**
+
+1. **Sí.** Una función `security definer` de una migración lee `id` y `email` de `auth."user"`. `mis_datos`, `alta_miembro` y `anotar` funcionan así y no hace falta `auth.email()`. Quien entra con `db query` (`amplify_admin`) solo puede leer de esa tabla `id`, `name`, `email`, `emailVerified` y `createdAt`, y no puede usar `SET ROLE`.
+2. **Sí.** La Data API responde HTTP 400 con `code: "P0001"` y el texto exacto de `raise exception`, también en español.
+3. **Sí, la cascada se detiene.** Con un solo coordinador, `aws amplifygen3 local backend user delete` (la misma vía que usará la función Lambda) falla con HTTP 500 y la cuenta y su fila de `miembros` siguen intactas. El 500 no trae el texto: el mensaje del trigger solo aparece en `aws amplifygen3 local logs`. Por eso `/borrar-cuenta` debe comprobar el último coordinador **antes** de borrar y devolver su propio mensaje. Borrar a una persona del comité sí funciona y se lleva su fila.
+4. **Sí.** `anon` puede pedir `sitios?select=id,nombre,arboles,conteos(id,fecha,vivos)` con grants por columna. `creado_por` y `select=*` se rechazan con `42501`, igual que hoy. Un miembro sí ve `creado_por`.
+5. Pendiente (fase 3).
+6. Pendiente (fase 5, en la nube).
+
+**Otros hallazgos de la fase 2:**
+- Para llamar a la Data API como una persona, el inicio de sesión (`POST /auth/sign-in/email`) da una cookie, y `GET /auth/token` la cambia por el JWT que va en `Authorization: Bearer`. El token de sesión no sirve como `Bearer`.
+- `aws amplifygen3 local reset` solo vacía el esquema `public`. Como las migraciones también crean objetos en `privado`, para reiniciar la base local hay que borrar ese esquema antes: `aws amplifygen3 local db query "drop schema if exists privado cascade"` y después `aws amplifygen3 local reset --yes`. Es solo para la base local; en preview y producción cada migración se aplica una vez.
+- La Data API responde `409 WRITE_CONFLICT` cuando la RLS rechaza una inserción, como dice "Errores que cambian". Una actualización o un borrado sin permiso devuelve 0 filas sin error.
+- Las tablas nuevas de `public` salen con RLS activada. Aun así las migraciones la activan de forma explícita.
+
 Si alguno falla y obliga a cambiar el diseño, detente y explica las opciones.
 
 ## Pruebas

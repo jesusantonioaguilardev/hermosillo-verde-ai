@@ -5,3 +5,6 @@ node_modules/
 herramientas/datos/
 __pycache__/
 dist/
+
+.secrets/
+/amplify.local.json
