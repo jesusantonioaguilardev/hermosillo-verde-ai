@@ -40,12 +40,13 @@ Orden obligatorio. **[PERSONA]** marca lo que hace quien coordina: detente, da i
   - _Requisitos: 2.5, 3.1 a 3.6_
 
 - [ ] 5. Ensayo en el ambiente `preview` de AWS
-  - [ ] 5.1 Decir a la persona qué se va a crear y cuánto puede costar. **[PERSONA]** Aprobar, iniciar sesión con `aws login`, crear una alerta de presupuesto y desactivar las vistas previas de forks
-  - [ ] 5.2 Crear el backend y publicar `aws-datos` en `preview`, con el orden de `design.md`
-  - [ ] 5.3 **[PERSONA]** Instalar AWS SAM CLI. Después, desplegar la función de `preview` y volver a publicar la página
-  - [ ] 5.4 Correr `aws amplifygen3 db lint --env preview --level error`
-  - [ ] 5.5 Repetir en `preview` las pruebas de permisos y de fotos con cuentas de prueba, y borrarlas al terminar
+  - [x] 5.1 Decir a la persona qué se va a crear y cuánto puede costar. **[PERSONA]** Aprobar, iniciar sesión con `aws login`, crear una alerta de presupuesto y desactivar las vistas previas de forks
+  - [x] 5.2 Crear el backend y publicar `aws-datos` en `preview`, con el orden de `design.md`
+  - [x] 5.3 **[PERSONA]** Instalar AWS SAM CLI. Después, desplegar la función de `preview` y volver a publicar la página
+  - [x] 5.4 Correr `aws amplifygen3 db lint --env preview --level error`
+  - [x] 5.5 Repetir en `preview` las pruebas de permisos y de fotos con cuentas de prueba, y borrarlas al terminar
   - [ ] 5.6 **[PERSONA]** Probar el correo para elegir contraseña y recorrer la página. **Detenerse**
+  - [ ] 5.7 Borrar la cuenta de coordinación de prueba cuando exista la real, y las bases sobrantes de `preview` (una por rama de git), con aprobación
   - _Requisitos: todos los de 1 a 4_
 
 - [ ] 6. Cambio final (pull request de `aws-datos` a `master`)
